@@ -291,7 +291,7 @@ end
 ```
 **Verificar:** `ping 10.0.0.5`, `ping 10.0.0.9`, `show crypto isakmp sa` (QM_IDLE), `show crypto ipsec sa`.
 > ⚠️ **E1** `esp-aes 128` e não o `esp-3des` do Annex 1. · ⚠️ **E2** DH group 5 mantido, porque é o pedido.
-> 🔎 Chaves: Zagreb–Split `z4gr3b$pl1t`, Pula–Split `Pvl4$pl1t`. Têm de ser iguais às do RT1-Zg e do RT1-Pl.
+> 🔎 Chaves: Zagreb–Split `z4gr3b$pl1t`, Pula–Split `Pvl4$pl1t`. Têm de ser iguais às do RT1-Zg e do 4Fun-Pl.
 
 ### Passo 6 – OSPF e rota por defeito (Part 5)
 ```
@@ -317,7 +317,7 @@ router ospf 100
 end
 show ip ospf neighbor
 ```
-**Só quando o RT1-Zg (Tunnel0) e o RT1-Pl (Tunnel1) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
+**Só quando o RT1-Zg (Tunnel0) e o 4Fun-Pl (Tunnel1) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
 ```
 configure terminal
 do show running-config | include ip route

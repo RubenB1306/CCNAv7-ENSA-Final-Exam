@@ -1,1 +1,297 @@
+# Pula – Branch
 
+Equipamentos: **RT1-Pl** (router + CUCME), **SW1-Pl**.
+Placeholders e parâmetros: ver o [`README.md`](../README.md) da raiz.
+Comandos comuns (fuso horário, NTP → `10.0.0.1`, SNMP, Syslog e ACL de SSH): secção 6 do README da raiz.
+
+---
+
+## RT1-Pl
+
+### Part 3 – Interface para a Internet (DHCP)
+
+```
+configure terminal
+interface GigabitEthernet0/2
+ description Internet Connection
+ no ip address
+ ip address dhcp
+ no shutdown
+exit
+end
+show ip interface brief
+show dhcp lease
+```
+
+Anotar o IP recebido (`<PUB_PL>`) e o gateway (`<GW_ISP_PL>`).
+
+### Part 3 (Step 3) – Nova rede de voz: Lo1 (Design) → VLAN 40 VOIP
+
+O endereço que era da Loopback1 passa para a subinterface da VLAN 40.
+
+```
+configure terminal
+no interface Loopback1
+!
+interface GigabitEthernet0/1.40
+ description VLAN 40 - VOIP
+ encapsulation dot1Q 40
+ ip address <PL_V40_GW> <PL_V40_MASK>
+exit
+!
+! As loopbacks são anunciadas no OSPF com a máscara real (e não /32)
+interface Loopback0
+ description Engineering - 250 users
+ ip ospf network point-to-point
+interface Loopback2
+ description Communication - 100 users
+ ip ospf network point-to-point
+end
+```
+
+### Part 4 – IPSec VPN (GRE over IPSec)
+
+```
+configure terminal
+crypto isakmp policy 100
+ encryption aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address <PUB_ZG>
+crypto isakmp key Pvl4$pl1t address <PUB_ST>
+!
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+exit
+!
+ip access-list extended VPN-PL-ZG
+ permit gre host <PUB_PL> host <PUB_ZG>
+ deny ip any any
+exit
+ip access-list extended VPN-PL-ST
+ permit gre host <PUB_PL> host <PUB_ST>
+ deny ip any any
+exit
+!
+crypto map CROATIA 10 ipsec-isakmp
+ description VPN Pula-Zagreb
+ set peer <PUB_ZG>
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ description VPN Pula-Split
+ set peer <PUB_ST>
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+!
+interface Tunnel0
+ description VPN Pula-Zagreb
+ ip address 10.0.0.2 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_ZG>
+exit
+interface Tunnel1
+ description VPN Pula-Split
+ ip address 10.0.0.9 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_ST>
+exit
+!
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+end
+```
+
+### Part 5 – Routing (OSPF 100)
+
+```
+configure terminal
+do show running-config | include ip route
+! no ip route <REDE> <MASK> <NEXT-HOP>     <- remover todas as estáticas do SRWE
+!
+ip route 0.0.0.0 0.0.0.0 <GW_ISP_PL>
+!
+router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel0
+ no passive-interface Tunnel1
+ network 10.0.0.2 0.0.0.0 area 0
+ network 10.0.0.9 0.0.0.0 area 0
+ network <PL_LO0_GW> 0.0.0.0 area 0
+ network <PL_LO2_GW> 0.0.0.0 area 0
+ network <PL_V5_GW> 0.0.0.0 area 0
+ network <PL_V30_GW> 0.0.0.0 area 0
+ network <PL_V40_GW> 0.0.0.0 area 0
+ network <PL_V50_GW> 0.0.0.0 area 0
+ network <PL_V60_GW> 0.0.0.0 area 0
+ default-information originate
+exit
+end
+```
+
+> Se tinham VLAN de gestão/nativa no SRWE (ex.: Gig0/1.99), acrescentar também o `network` dessa subinterface.
+
+### Part 6 – NAT (PAT)
+
+```
+configure terminal
+ip access-list standard NAT-INSIDE
+ permit <ZG_SUM_NET> <ZG_SUM_WC>
+ permit <PL_SUM_NET> <PL_SUM_WC>
+ permit <ST_SUM_NET> <ST_SUM_WC>
+ permit 10.0.0.0 0.0.0.15
+exit
+!
+interface GigabitEthernet0/1.5
+ ip nat inside
+interface GigabitEthernet0/1.30
+ ip nat inside
+interface GigabitEthernet0/1.40
+ ip nat inside
+interface GigabitEthernet0/1.50
+ ip nat inside
+interface GigabitEthernet0/1.60
+ ip nat inside
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+!
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+end
+```
+
+### Part 7 – Telephony (CUCME Pula)
+
+```
+copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
+!
+configure terminal
+tftp-server flash:CP7912080004SCCP080108A.sbin
+!
+ip dhcp excluded-address <PL_V40_GW>
+ip dhcp pool VOICE
+ network <PL_V40_NET> <PL_V40_MASK>
+ default-router <PL_V40_GW>
+ dns-server <DNS>
+ option 150 ip <PL_V40_GW>
+ lease 7
+exit
+!
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address <PL_V40_GW> port 2000
+ system message CROATIA - PULA
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+!
+ephone-dn 1
+ number 2001
+!
+ephone 1
+ mac-address <MAC_TEL_2001>
+ type 7912
+ button 1:1
+!
+dial-peer voice 1000 voip
+ description OUTGOING CALLS ZAGREB
+ destination-pattern 1...
+ session-target ipv4:<IP_DHCP_SRV>
+exit
+dial-peer voice 3000 voip
+ description OUTGOING CALLS SPLIT
+ destination-pattern 3...
+ session-target ipv4:<ST_V40_GW>
+exit
+end
+```
+
+### Part 10a/b – GUEST só Internet, VoIP sem Internet
+
+```
+configure terminal
+ip access-list extended GUEST-IN
+ permit udp any any eq bootps
+ permit udp any any eq domain
+ deny ip any <ZG_SUM_NET> <ZG_SUM_WC>
+ deny ip any <PL_SUM_NET> <PL_SUM_WC>
+ deny ip any <ST_SUM_NET> <ST_SUM_WC>
+ deny ip any 10.0.0.0 0.0.0.15
+ permit ip any any
+exit
+!
+ip access-list extended VOIP-IN
+ permit udp any any eq bootps
+ permit ip any <ZG_SUM_NET> <ZG_SUM_WC>
+ permit ip any <PL_SUM_NET> <PL_SUM_WC>
+ permit ip any <ST_SUM_NET> <ST_SUM_WC>
+ permit ip any 10.0.0.0 0.0.0.15
+ deny ip any any log
+exit
+!
+interface GigabitEthernet0/1.60
+ ip access-group GUEST-IN in
+interface GigabitEthernet0/1.40
+ ip access-group VOIP-IN in
+end
+```
+
+> A VOIP-IN deixa passar o tráfego para o próprio router, porque o gateway de voz pertence a `<PL_SUM>`. É isso que permite TFTP e SCCP para o CUCME.
+
+### Verificação RT1-Pl
+
+```
+show crypto isakmp sa
+show crypto ipsec sa
+show ip ospf neighbor
+show ip route ospf
+show ip nat translations
+show telephony-service
+show ephone registered
+show ntp associations
+ping 10.0.0.1
+ping 10.0.0.10
+```
+
+---
+
+## SW1-Pl
+
+### Part 3 (Step 3) – VLAN 40 VOIP
+
+```
+configure terminal
+vlan 40
+ name VOIP
+exit
+!
+! Trunk para o RT1-Pl (só se o SRWE limitava as VLANs permitidas)
+interface FastEthernet0/2
+ switchport trunk allowed vlan add 40
+exit
+!
+! Telefone 2001
+interface FastEthernet0/16
+ description IP Phone 2001
+ switchport mode access
+ switchport access vlan 30
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+end
+show vlan brief
+show interfaces fa0/16 switchport
+```
+
+> Depois, aplicar os comandos comuns (README da raiz, secção 6) com `ntp server 10.0.0.1`.

@@ -1662,14 +1662,36 @@ ls backups/
 ```
 enable
 configure terminal
+security passwords min-length 10
 enable secret classclass
 service password-encryption
+login block-for 300 attempts 3 within 120
 line console 0
  login local
  exec-timeout 5 0
 end
 copy running-config startup-config
 ```
+> ✅ **SRWE Part 3:** `security passwords min-length 10` (o `classclass` tem exatamente 10 caracteres; tem de vir **antes** do `enable secret`) e `login block-for 300 attempts 3 within 120` (3 tentativas falhadas em 2 min → bloqueia o login durante 5 min). Aplica-se a **todos** os equipamentos desta lista.
+
+**Só no router (RT1-Zg)**: endurecer a interface virada para a ISEP ACADEMY:
+```
+configure terminal
+interface GigabitEthernet0/2
+ no cdp enable
+ no ip proxy-arp
+ no ip redirects
+ no ip unreachables
+end
+copy running-config startup-config
+```
+> ✅ A interface pública deixa de anunciar o router por CDP e de responder a pedidos desnecessários (proxy-ARP, redirects, unreachables).
+
+> 🔎 **Opcional (SRWE Part 3h):** o SRWE pede `exec-timeout` de 30 segundos nas VTY. É muito curto para trabalhar, por isso aplica-o só no fim, se o professor o for verificar:
+> ```
+> line vty 0 15
+>  exec-timeout 0 30
+> ```
 
 **Verificar:** `exit` e voltar a entrar na consola: tem de pedir `cisco` / `classclass`, e o `enable` tem de pedir `classclass`.
 

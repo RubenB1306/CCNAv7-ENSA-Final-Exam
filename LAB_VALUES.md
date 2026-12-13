@@ -15,7 +15,7 @@ These are the values used by the `*_v5-nopass.md` files (10.x plan). Before past
 |---|---|---|---|
 | `<PUB_ZG>` | RT1-Zg | **Zagreb, Pula, Split** | Part 4 (keys, crypto ACLs, crypto map, tunnels) |
 | `<PUB_PL>` | 4Fun-Pl | **Zagreb, Pula, Split** | Part 4 |
-| `<PUB_ST>` | RT1-St | **Zagreb, Pula, Split** | Part 4 |
+| `<PUB_ST>` | Grila-ST | **Zagreb, Pula, Split** | Part 4 |
 | `<GW_ISP_ZG>` / `<GW_ISP_PL>` / `<GW_ISP_ST>` | each router | own site only | Part 5 (default route) |
 | `<NTP_EXTERNO>` | instructor | Zagreb | Part 8 (RT1-Zg) |
 | `<MAC_TEL_xxxx>` | each CUCME | own site only | Part 7 (ephone) |
@@ -54,14 +54,14 @@ These are the values used by the `*_v5-nopass.md` files (10.x plan). Before past
 
 ---
 
-## 4. Split (RT1-St)
+## 4. Split (Grila-ST)
 
 | Placeholder | How to get it | Value | Filled in by / time |
 |---|---|---|---|
-| `<PUB_ST>` | RT1-St: `show ip interface brief` → IP of **Gig0/0** | | |
-| `<GW_ISP_ST>` | RT1-St: `show dhcp lease` → *Default Gateway addr* | | |
-| Gig0/0 mask | RT1-St: `show dhcp lease` → *Subnet mask* | | |
-| `<MAC_TEL_3001>` | RT1-St: `show ephone` (phone on SW1-St Fa0/16), format `xxxx.xxxx.xxxx` | | |
+| `<PUB_ST>` | Grila-ST: `show ip interface brief` → IP of **Gig0/0** | **172.16.201.84** | 13/12 21:59 |
+| `<GW_ISP_ST>` | Grila-ST: `show dhcp lease` → *Default Gateway addr* | **172.16.201.254** | 13/12 21:59 |
+| Gig0/0 mask | Grila-ST: `show dhcp lease` → *Subnet mask* | 255.255.255.0 (ISEP network 172.16.201.0/24) | 13/12 21:59 |
+| `<MAC_TEL_3001>` | Grila-ST: `show ephone` (phone on SW1-St Fa0/16), format `xxxx.xxxx.xxxx` | | |
 
 ---
 
@@ -72,10 +72,10 @@ Once the three `PUB` values above are filled in, each site can check its lines a
 | Tunnel | Key | Zagreb side | Other side |
 |---|---|---|---|
 | Zagreb ↔ Pula | `z4gr3bPvl4` | Tunnel0 10.0.0.1 → destination `172.16.201.82` | 4Fun-Pl Tunnel0 10.0.0.2 → destination `172.16.201.81` |
-| Zagreb ↔ Split | `z4gr3b$pl1t` | Tunnel1 10.0.0.5 → destination `<PUB_ST>` | RT1-St Tunnel0 10.0.0.6 → destination `172.16.201.81` |
-| Pula ↔ Split | `Pvl4$pl1t` | – | 4Fun-Pl Tunnel1 10.0.0.9 → `<PUB_ST>` · RT1-St Tunnel1 10.0.0.10 → `172.16.201.82` |
+| Zagreb ↔ Split | `z4gr3b$pl1t` | Tunnel1 10.0.0.5 → destination `172.16.201.84` | Grila-ST Tunnel0 10.0.0.6 → destination `172.16.201.81` |
+| Pula ↔ Split | `Pvl4$pl1t` | – | 4Fun-Pl Tunnel1 10.0.0.9 → `172.16.201.84` · Grila-ST Tunnel1 10.0.0.10 → `172.16.201.82` |
 
-Tunnel source: RT1-Zg **Gig0/2** · 4Fun-Pl **Gig0/0** · RT1-St **Gig0/0**.
+Tunnel source: RT1-Zg **Gig0/2** · 4Fun-Pl **Gig0/0** · Grila-ST **Gig0/0**.
 
 ---
 
@@ -83,7 +83,7 @@ Tunnel source: RT1-Zg **Gig0/2** · 4Fun-Pl **Gig0/0** · RT1-St **Gig0/0**.
 
 | What | Zagreb | Pula | Split |
 |---|---|---|---|
-| Router | RT1-Zg | **4Fun-Pl** | RT1-St |
+| Router | RT1-Zg | **4Fun-Pl** | Grila-ST |
 | OSPF router-id | 1.1.1.1 (MLS1 4.4.4.4, MLS2 5.5.5.5) | 2.2.2.2 | 3.3.3.3 |
 | Site summary | 10.1.0.0/16 | 10.2.0.0/16 | 10.3.0.0/16 |
 | CUCME (dial-peer target) | 10.1.10.10 (DHCP-Server) | 10.2.40.1 | 10.3.40.1 |

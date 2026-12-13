@@ -1,13 +1,13 @@
 # CCNAv7 ENSA – Final Exam (Zagreb · Pula · Split)
 
 Continuação do projeto SRWE. A empresa croata tem a sede em **Zagreb (HQ)** e duas filiais, **Pula** e **Split**.
-Neste projeto as ligações entre localizações passam a ser **túneis GRE sobre IPSec**. Cada RT1 recebe o endereço público por **DHCP da rede ISEP ACADEMY** (Gig0/2 no RT1-Zg; Gig0/0 no RT1-Pl e no RT1-St, que só têm Gig0/0 e Gig0/1).
+Neste projeto as ligações entre localizações passam a ser **túneis GRE sobre IPSec**. Cada RT1 recebe o endereço público por **DHCP da rede ISEP ACADEMY** (Gig0/2 no RT1-Zg; Gig0/0 no 4Fun-Pl e no RT1-St, que só têm Gig0/0 e Gig0/1).
 
 | Pasta / ficheiro | Conteúdo |
 |---|---|
 | `README_v5.md` | Endereçamento, variáveis, parâmetros globais, comandos comuns, Partes 1, 2 e 11 e o que preencher antes de começar (2.5) |
 | `Zagreb/Zagreb_v5.md` | RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-Server (CUCME), WLC, AP, Server 1, Ansible |
-| `Pula/Pula_v5.md` | RT1-Pl (CUCME), SW1-Pl, AP1-Pl |
+| `Pula/Pula_v5.md` | 4Fun-Pl (CUCME), SW1-Pl, AP1-Pl |
 | `Split/Split_v5.md` | RT1-St (CUCME), SW1-St, AP1-St |
 | `Decisoes_e_Presuncoes_v5.md` | Inconsistências (E#), boas práticas (B#), presunções (P#) |
 
@@ -27,20 +27,20 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 ```
                       ISEP ACADEMY (Internet / DHCP)
               Gig0/2 │           Gig0/0 │           Gig0/0 │
-                  RT1-Zg            RT1-Pl             RT1-St
+                  RT1-Zg            4Fun-Pl             RT1-St
    Túneis GRE/IPSec: Zg–Pl (Tunnel0)  ·  Zg–St (Tunnel1)  ·  Pl–St (Tunnel1 em Pula / Split)
 
    Zagreb:  RT1-Zg Gig0/0 ── Gi1/0/1 MLS1-Zg ══ Po1 (Gi1/0/2-3) ══ MLS2-Zg Gi1/0/1 ── Gig0/1 RT1-Zg
             MLS1 Gi1/0/5 ── Gig0/2 SW1-Zg   MLS2 Gi1/0/4 ── Gig0/1 SW1-Zg
             MLS1 Gi1/0/4 ── Gig0/1 SW2-Zg   MLS2 Gi1/0/5 ── Gig0/2 SW2-Zg
-   Pula:    RT1-Pl Gig0/1 ── Fa0/2 SW1-Pl  (Lo0, Lo2 no router)
+   Pula:    4Fun-Pl Gig0/1 ── Fa0/2 SW1-Pl  (Lo0, Lo2 no router)
    Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St  (Lo0, Lo2 no router)
 ```
 
 | Local | Router | Switch de acesso | Portas relevantes |
 |---|---|---|---|
 | Zagreb | RT1-Zg (Gig0/0→MLS1 Gi1/0/1, Gig0/1→MLS2 Gi1/0/1) | SW1-Zg, SW2-Zg | SW1 **Fa0/1 DHCP-SRV**, **Fa0/2 Server 1**, Fa0/10 PCA + telefone 1001 · SW2 Fa0/20 PCB + telefone 1002, Fa0/21 AP1-Zg, Fa0/23 WLC |
-| Pula | RT1-Pl (Gig0/1→SW1-Pl Fa0/2) | SW1-Pl | Fa0/1 PCC, Fa0/16 telefone 2001, Fa0/21 AP1-Pl |
+| Pula | 4Fun-Pl (Gig0/1→SW1-Pl Fa0/2) | SW1-Pl | Fa0/1 PCC, Fa0/16 telefone 2001, Fa0/21 AP1-Pl |
 | Split | RT1-St (Gig0/1→SW1-St Fa0/2) | SW1-St | Fa0/1 PCD, Fa0/16 telefone 3001, Fa0/21 AP1-St |
 
 > 🔎 **PRESUMIDO – portas:** as portas de Zagreb foram lidas do desenho do enunciado (resolução baixa). As portas de Pula e Split foram confirmadas. Verifica tudo no lab com `show cdp neighbors` e `show mac address-table`.
@@ -55,9 +55,9 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 
 | Ligação | Sub-rede | Lado A | Lado B |
 |---|---|---|---|
-| Zagreb–Pula | 10.0.0.0/30 | RT1-Zg Tunnel0 **10.0.0.1** | RT1-Pl Tunnel0 **10.0.0.2** |
+| Zagreb–Pula | 10.0.0.0/30 | RT1-Zg Tunnel0 **10.0.0.1** | 4Fun-Pl Tunnel0 **10.0.0.2** |
 | Zagreb–Split | 10.0.0.4/30 | RT1-Zg Tunnel1 **10.0.0.5** | RT1-St Tunnel0 **10.0.0.6** |
-| Pula–Split | 10.0.0.8/30 | RT1-Pl Tunnel1 **10.0.0.9** | RT1-St Tunnel1 **10.0.0.10** |
+| Pula–Split | 10.0.0.8/30 | 4Fun-Pl Tunnel1 **10.0.0.9** | RT1-St Tunnel1 **10.0.0.10** |
 
 > 🔎 **PRESUMIDO – que lado fica com o 1.º IP:** o enunciado só dá as sub-redes. O primeiro IP ficou com a sede (Zagreb) e, no par Pula–Split, com Pula. Se no SRWE estava ao contrário, mantém o do SRWE.
 
@@ -68,9 +68,9 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 | RT1-Zg | Gig0/2 | DHCP from ISEP ACADEMY (`<PUB_ZG>`) | (DHCP) | Internet Connection | `<GW_ISP_ZG>` |
 | RT1-Zg | Tunnel0 | 10.0.0.1 | /30 | VPN Zagreb-Pula | N/A |
 | RT1-Zg | Tunnel1 | 10.0.0.5 | /30 | VPN Zagreb-Split | N/A |
-| RT1-Pl | Gig0/0 | DHCP from ISEP ACADEMY (`<PUB_PL>`) | (DHCP) | Internet Connection | `<GW_ISP_PL>` |
-| RT1-Pl | Tunnel0 | 10.0.0.2 | /30 | VPN Pula-Zagreb | N/A |
-| RT1-Pl | Tunnel1 | 10.0.0.9 | /30 | VPN Pula-Split | N/A |
+| 4Fun-Pl | Gig0/0 | DHCP from ISEP ACADEMY (`<PUB_PL>`) | (DHCP) | Internet Connection | `<GW_ISP_PL>` |
+| 4Fun-Pl | Tunnel0 | 10.0.0.2 | /30 | VPN Pula-Zagreb | N/A |
+| 4Fun-Pl | Tunnel1 | 10.0.0.9 | /30 | VPN Pula-Split | N/A |
 | RT1-St | Gig0/0 | DHCP from ISEP ACADEMY (`<PUB_ST>`) | (DHCP) | Internet Connection | `<GW_ISP_ST>` |
 | RT1-St | Tunnel0 | 10.0.0.6 | /30 | VPN Split-Zagreb | N/A |
 | RT1-St | Tunnel1 | 10.0.0.10 | /30 | VPN Split-Pula | N/A |
@@ -115,7 +115,7 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 
 **Pula – BR** (bloco 10.2.0.0/16)
 
-| Rede | VLAN / Int. | Rede / máscara | Gateway (RT1-Pl) |
+| Rede | VLAN / Int. | Rede / máscara | Gateway (4Fun-Pl) |
 |---|---|---|---|
 | Engineering (250 users) | Lo0 | 10.2.100.0 /24 (255.255.255.0) | 10.2.100.1 |
 | ~~Design~~ → **VOIP** | ~~Lo1~~ → **Gig0/1.40** | 10.2.40.0 /24 | 10.2.40.1 |
@@ -182,10 +182,10 @@ Já preenchidos neste plano: DNS dos pools = **8.8.8.8** · VLAN de gestão = **
 | Transform set | **TSET** · ESP · AES 128 · SHA |
 | Crypto map | **CROATIA** (seq 10 e 20 em cada router) |
 | OSPF | processo **100**, área 0, `network <IP-interface> 0.0.0.0` |
-| Router-IDs | RT1-Zg 1.1.1.1 · RT1-Pl 2.2.2.2 · RT1-St 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
+| Router-IDs | RT1-Zg 1.1.1.1 · 4Fun-Pl 2.2.2.2 · RT1-St 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
 | NAT | ACL standard `NAT-INSIDE` + PAT (overload) na interface da ISEP (Gig0/2 no Zg, Gig0/0 em Pula e Split) |
 | Port forwarding (RT1-Zg) | TCP 80, 443, 22 → DHCP-Server |
-| CUCME | Zagreb: DHCP-Server · Pula: RT1-Pl · Split: RT1-St |
+| CUCME | Zagreb: DHCP-Server · Pula: 4Fun-Pl · Split: RT1-St |
 | Extensões | Zagreb **1001, 1002** · Pula **2001** · Split **3001** |
 | NTP | RT1-Zg ← `<NTP_EXTERNO>`; todos os outros ← RT1-Zg |
 | SNMP | v2c, comunidade `cisco` RO, só a partir do Server 1 |
@@ -201,7 +201,7 @@ Já preenchidos neste plano: DNS dos pools = **8.8.8.8** · VLAN de gestão = **
 | RT1-Zg | `<NTP_EXTERNO>` |
 | MLS1-Zg, SW1-Zg, DHCP-Server | `10.1.255.1` |
 | MLS2-Zg, SW2-Zg, WLC | `10.1.255.5` |
-| RT1-Pl, SW1-Pl | 10.0.0.1 |
+| 4Fun-Pl, SW1-Pl | 10.0.0.1 |
 | RT1-St, SW1-St | 10.0.0.5 |
 
 > 🔎 **PRESUMIDO – IP do RT1-Zg usado como servidor NTP:** cada equipamento aponta para o IP do RT1-Zg mais próximo de si. Todos esses IPs são o mesmo router, por isso a hora é a mesma em toda a rede. Se esse link cair, o NTP desse equipamento deixa de sincronizar.
@@ -257,7 +257,7 @@ As alterações das Partes 3 a 10 estão em cada pasta de zona.
 
 ## 6. Comandos comuns a TODOS os equipamentos IOS (Partes 8, 9 e 10)
 
-Aplicar em RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-Server, RT1-Pl, SW1-Pl, RT1-St e SW1-St, substituindo `<NTP_ZG>` segundo a tabela da secção 3.
+Aplicar em RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-Server, 4Fun-Pl, SW1-Pl, RT1-St e SW1-St, substituindo `<NTP_ZG>` segundo a tabela da secção 3.
 
 ```
 configure terminal
@@ -359,7 +359,7 @@ mkdir -p ~/ensa-backup && cd ~/ensa-backup
 ```ini
 [routers]
 RT1-Zg ansible_host=10.1.255.1
-RT1-Pl ansible_host=10.0.0.2
+4Fun-Pl ansible_host=10.0.0.2
 RT1-St ansible_host=10.0.0.6
 DHCP-SRV ansible_host=10.1.10.10
 

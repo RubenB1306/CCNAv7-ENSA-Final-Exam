@@ -1,1 +1,415 @@
+# Zagreb – HQ
 
+Equipamentos: **RT1-Zg**, **MLS1-Zg**, **MLS2-Zg**, **SW1-Zg**, **SW2-Zg**, **DHCP-Server** (CUCME), **WLC**.
+Placeholders e parâmetros: ver o [`README.md`](../README.md) da raiz.
+Comandos comuns (fuso horário, NTP, SNMP, Syslog e ACL de SSH): secção 6 do README da raiz, a aplicar em todos.
+
+> Lembrete (equipamento físico): nas MLS as interfaces podem ser `FastEthernet0/X` em vez de `GigabitEthernet`. Ajusta os nomes ao `show ip interface brief`.
+
+---
+
+## RT1-Zg
+
+### Part 3 – Interface para a Internet (DHCP)
+
+O endereço antigo da Gig0/2 (ligação entre locais no SRWE) deixa de ser usado. A sub-rede passa para os túneis.
+
+```
+configure terminal
+interface GigabitEthernet0/2
+ description Internet Connection
+ no ip address
+ ip address dhcp
+ no shutdown
+exit
+end
+show ip interface brief
+show dhcp lease
+```
+
+Anotar o IP recebido (`<PUB_ZG>`) e o gateway (`<GW_ISP_ZG>`).
+
+### Part 4 – IPSec VPN (GRE over IPSec)
+
+```
+configure terminal
+! ---- ISAKMP (fase 1) ----
+crypto isakmp policy 100
+ encryption aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address <PUB_PL>
+crypto isakmp key z4gr3b$pl1t address <PUB_ST>
+!
+! ---- IPSec (fase 2) ----
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+exit
+!
+! ---- Tráfego a cifrar (GRE entre IPs públicos) ----
+ip access-list extended VPN-ZG-PL
+ permit gre host <PUB_ZG> host <PUB_PL>
+ deny ip any any
+exit
+ip access-list extended VPN-ZG-ST
+ permit gre host <PUB_ZG> host <PUB_ST>
+ deny ip any any
+exit
+!
+! ---- Crypto map ----
+crypto map CROATIA 10 ipsec-isakmp
+ description VPN Zagreb-Pula
+ set peer <PUB_PL>
+ set transform-set TSET
+ match address VPN-ZG-PL
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ description VPN Zagreb-Split
+ set peer <PUB_ST>
+ set transform-set TSET
+ match address VPN-ZG-ST
+exit
+!
+! ---- Túneis ----
+interface Tunnel0
+ description VPN Zagreb-Pula
+ ip address 10.0.0.1 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_PL>
+exit
+interface Tunnel1
+ description VPN Zagreb-Split
+ ip address 10.0.0.5 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_ST>
+exit
+!
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+end
+```
+
+> A versão do Annex 1 usa `esp-3des`. O enunciado pede **AES 128**, por isso é `esp-aes 128 esp-sha-hmac`.
+
+### Part 5 – Routing (OSPF 100)
+
+```
+configure terminal
+! ---- Remover rotas estáticas do SRWE (ver quais existem) ----
+do show running-config | include ip route
+! no ip route <REDE> <MASK> <NEXT-HOP>     <- repetir para cada uma
+!
+! ---- Rota por defeito para o gateway recebido por DHCP ----
+ip route 0.0.0.0 0.0.0.0 <GW_ISP_ZG>
+!
+! ---- OSPF ----
+router ospf 100
+ router-id 1.1.1.1
+ network 10.0.0.1 0.0.0.0 area 0
+ network 10.0.0.5 0.0.0.0 area 0
+ network <ZG_RT1_G00> 0.0.0.0 area 0
+ network <ZG_RT1_G01> 0.0.0.0 area 0
+ default-information originate
+exit
+end
+```
+
+> Alternativa sem placeholder: `ip route 0.0.0.0 0.0.0.0 dhcp` (usa o gateway recebido por DHCP).
+> A Gig0/2 **não** entra no OSPF. Se entrasse, os túneis ficavam com *recursive routing*.
+
+### Part 6 – NAT (dinâmico/PAT + port forwarding)
+
+```
+configure terminal
+ip access-list standard NAT-INSIDE
+ permit <ZG_SUM_NET> <ZG_SUM_WC>
+ permit <PL_SUM_NET> <PL_SUM_WC>
+ permit <ST_SUM_NET> <ST_SUM_WC>
+ permit 10.0.0.0 0.0.0.15
+exit
+!
+interface GigabitEthernet0/0
+ ip nat inside
+interface GigabitEthernet0/1
+ ip nat inside
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+!
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+!
+! ---- Port forwarding para o DHCP-Server (http, https, ssh) ----
+ip nat inside source static tcp <IP_DHCP_SRV> 80  interface GigabitEthernet0/2 80
+ip nat inside source static tcp <IP_DHCP_SRV> 443 interface GigabitEthernet0/2 443
+ip nat inside source static tcp <IP_DHCP_SRV> 22  interface GigabitEthernet0/2 22
+end
+```
+
+Teste (Part 6e): a partir de um PC na rede ISEP ACADEMY, `http://<PUB_ZG>`, `https://<PUB_ZG>` e `ssh admin@<PUB_ZG>`.
+
+### Part 8 – NTP (servidor da rede)
+
+```
+configure terminal
+ntp server <NTP_EXTERNO> prefer
+ntp update-calendar
+! (opcional, se o NTP externo não estiver acessível no lab)
+! ntp master 3
+end
+```
+
+### Verificação RT1-Zg
+
+```
+show crypto isakmp sa
+show crypto ipsec sa
+show interfaces tunnel 0
+show ip ospf neighbor
+show ip route
+show ip nat translations
+show ip nat statistics
+show ntp status
+ping 10.0.0.2
+ping 10.0.0.6
+```
+
+---
+
+## MLS1-Zg / MLS2-Zg
+
+### Part 5 – Routing (OSPF 100)
+
+**MLS1-Zg**
+```
+configure terminal
+ip routing
+! ---- remover estáticas do SRWE ----
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 <ZG_RT1_G00>
+!
+router ospf 100
+ router-id 4.4.4.4
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ network <ZG_MLS1_UP> 0.0.0.0 area 0
+ network <ZG_V5_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V10_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V20_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V30_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V40_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V50_GW_MLS1> 0.0.0.0 area 0
+ network <ZG_V60_GW_MLS1> 0.0.0.0 area 0
+exit
+end
+```
+
+**MLS2-Zg**
+```
+configure terminal
+ip routing
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 <ZG_RT1_G01>
+!
+router ospf 100
+ router-id 5.5.5.5
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ network <ZG_MLS2_UP> 0.0.0.0 area 0
+ network <ZG_V5_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V10_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V20_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V30_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V40_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V50_GW_MLS2> 0.0.0.0 area 0
+ network <ZG_V60_GW_MLS2> 0.0.0.0 area 0
+exit
+end
+```
+
+> `<ZG_Vxx_GW_MLSn>` é o IP **real** da SVI em cada MLS (não o IP virtual HSRP, se existir).
+
+### Part 10a/b – GUEST só Internet, VoIP sem Internet (aplicar nas DUAS MLS)
+
+```
+configure terminal
+ip access-list extended GUEST-IN
+ remark DHCP e DNS
+ permit udp any any eq bootps
+ permit udp any any eq domain
+ remark Bloquear redes internas da empresa
+ deny ip any <ZG_SUM_NET> <ZG_SUM_WC>
+ deny ip any <PL_SUM_NET> <PL_SUM_WC>
+ deny ip any <ST_SUM_NET> <ST_SUM_WC>
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip any any
+exit
+!
+ip access-list extended VOIP-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark So redes internas (CUCME, telefones dos outros locais)
+ permit ip any <ZG_SUM_NET> <ZG_SUM_WC>
+ permit ip any <PL_SUM_NET> <PL_SUM_WC>
+ permit ip any <ST_SUM_NET> <ST_SUM_WC>
+ permit ip any 10.0.0.0 0.0.0.15
+ deny ip any any log
+exit
+!
+interface Vlan60
+ ip access-group GUEST-IN in
+interface Vlan40
+ ip access-group VOIP-IN in
+end
+```
+
+> As ACLs SNMP-SRV1 e SSH-ADMIN-STAFF (Part 10c/d) estão nos comandos comuns.
+
+---
+
+## SW1-Zg / SW2-Zg – Portas de voz (confirmar que vêm do SRWE)
+
+**SW1-Zg** (PCA ADMIN + telefone 1001)
+```
+configure terminal
+interface FastEthernet0/10
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+end
+```
+
+**SW2-Zg** (PCB STAFF + telefone 1002)
+```
+configure terminal
+interface FastEthernet0/20
+ switchport mode access
+ switchport access vlan 30
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+end
+```
+
+---
+
+## DHCP-Server (router a emular servidor + CUCME)
+
+### Part 6d – Servidores HTTP/HTTPS/SSH
+
+```
+configure terminal
+ip domain-name croatia.local
+crypto key generate rsa general-keys modulus 1024
+username admin privilege 15 secret <PASSWORD>
+ip http server
+ip http secure-server
+ip http authentication local
+ip ssh version 2
+line vty 0 15
+ transport input ssh
+ login local
+end
+```
+
+> **Conflito Part 6d vs 10d:** a ACL SSH-ADMIN-STAFF nesta máquina bloqueia o SSH vindo de fora (via port forwarding). Para cumprir as duas, acrescenta à ACL do DHCP-Server `permit any` **depois** das linhas ADMIN/STAFF, ou confirma com o professor.
+
+### Part 7 – Telephony (CUCME Zagreb)
+
+```
+! ---- Firmware dos telefones (a partir da rede ISEP ACADEMY) ----
+copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
+!
+configure terminal
+tftp-server flash:CP7912080004SCCP080108A.sbin
+!
+ip dhcp excluded-address <ZG_V40_GW>
+ip dhcp pool VOICE
+ network <ZG_V40_NET> <ZG_V40_MASK>
+ default-router <ZG_V40_GW>
+ dns-server <DNS>
+ option 150 ip <IP_DHCP_SRV>
+ lease 7
+exit
+!
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address <IP_DHCP_SRV> port 2000
+ system message CROATIA - ZAGREB HQ
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+!
+ephone-dn 1
+ number 1001
+ephone-dn 2
+ number 1002
+!
+ephone 1
+ mac-address <MAC_TEL_1001>
+ type 7912
+ button 1:1
+ephone 2
+ mac-address <MAC_TEL_1002>
+ type 7912
+ button 1:2
+!
+! ---- Chamadas para as filiais ----
+dial-peer voice 2000 voip
+ description OUTGOING CALLS PULA
+ destination-pattern 2...
+ session-target ipv4:<PL_V40_GW>
+exit
+dial-peer voice 3000 voip
+ description OUTGOING CALLS SPLIT
+ destination-pattern 3...
+ session-target ipv4:<ST_V40_GW>
+exit
+end
+```
+
+> Se o SRWE já tinha um pool para a VLAN 40, acrescenta só `option 150 ip <IP_DHCP_SRV>` a esse pool, em vez de criar outro.
+> Se o `load` der erro, experimenta sem a extensão: `load 7912 CP7912080004SCCP080108A`.
+
+### Verificação
+
+```
+show telephony-service
+show ephone registered
+show ip dhcp binding
+show dial-peer voice summary
+```
+
+---
+
+## WLC – SNMP, Syslog e NTP (Part 8/9)
+
+```
+config snmp version v2c enable
+config snmp community delete public
+config snmp community delete private
+config snmp community create cisco
+config snmp community accessmode ro cisco
+config snmp community ipaddr <IP_SRV1> 255.255.255.255 cisco
+config snmp community mode enable cisco
+config syslog <IP_SRV1>
+config logging syslog level informational
+config time ntp server 1 <ZG_RT1_G01>
+save config
+```
+
+```
+show snmpcommunity
+show logging
+show time
+```

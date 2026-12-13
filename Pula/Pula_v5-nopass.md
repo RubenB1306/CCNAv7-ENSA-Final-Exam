@@ -547,6 +547,7 @@ exit
 !
 interface FastEthernet0/2
  description Trunk to 4Fun-Pl Gig0/1
+ switchport trunk encapsulation dot1q
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,30,50,60,99
@@ -560,6 +561,7 @@ interface FastEthernet0/1
  no shutdown
 interface FastEthernet0/21
  description AP1-Pl (FlexConnect)
+ switchport trunk encapsulation dot1q
  switchport mode trunk
  switchport trunk native vlan 5
  switchport trunk allowed vlan 5,50,60
@@ -580,6 +582,7 @@ ip default-gateway 10.2.99.1
 end
 copy running-config startup-config
 ```
+> 🔎 Neste switch (modelo com ISL/dot1Q) o `switchport trunk encapsulation dot1q` é obrigatório antes do `switchport mode trunk`; sem ele aparece *"trunk encapsulation is Auto"* e o trunk não é criado. Num 2960 a linha dá erro e pode ser ignorada.
 > A VLAN 40 e a Fa0/16 (telefone) ficam para o passo 3, porque são a alteração pedida na Part 3.
 > ✅ A porta do AP é **trunk com native 5**: o AP recebe o IP na VLAN 5 (sem tag) e, em FlexConnect, entrega o tráfego wireless nas VLAN 50/60 (com tag).
 

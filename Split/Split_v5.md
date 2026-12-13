@@ -71,7 +71,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 | WLC (option 43) | 10.1.10.30 → `f1040a010a1e` |
 | Extensão | 3001 |
 | DNS | 8.8.8.8 |
-| Passwords | `admin` / `cisco` · enable `class` |
+| Passwords | `cisco` / `classclass` · enable `classclass` |
 
 **No dia – anota aqui e substitui nos comandos (Ctrl+H)**
 
@@ -116,8 +116,8 @@ configure terminal
 hostname RT1-St
 no ip domain-lookup
 ip domain-name croatia.local
-enable secret class
-username admin privilege 15 secret cisco
+enable secret classclass
+username cisco privilege 15 secret classclass
 service password-encryption
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
@@ -518,8 +518,8 @@ configure terminal
 hostname SW1-St
 no ip domain-lookup
 ip domain-name croatia.local
-enable secret class
-username admin privilege 15 secret cisco
+enable secret classclass
+username cisco privilege 15 secret classclass
 service password-encryption
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048

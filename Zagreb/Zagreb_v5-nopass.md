@@ -74,7 +74,7 @@ VLANs: 5 AP · 10 SERVERS · 20 ADMIN · 30 STAFF · 40 VOIP · 50 WIRELESS · 6
 | Router-IDs OSPF | RT1-Zg 1.1.1.1 · MLS1 4.4.4.4 · MLS2 5.5.5.5 |
 | Extensões | 1001 (PCA) · 1002 (PCB) |
 | DNS | 8.8.8.8 |
-| Passwords | `admin` / `cisco` · enable `class` · Wi-Fi `cisco12345` / `guest12345` |
+| Passwords | `cisco` / `classclass` · enable `classclass` · Wi-Fi `cisco12345` / `guest12345` |
 
 **No dia – anota aqui e substitui nos comandos (Ctrl+H)**
 
@@ -124,7 +124,7 @@ hostname RT1-Zg
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
@@ -363,7 +363,7 @@ hostname MLS1-Zg
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
@@ -748,7 +748,7 @@ hostname SW1-Zg
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
@@ -975,7 +975,7 @@ hostname DHCP-Server
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 line console 0
  logging synchronous
@@ -1038,7 +1038,7 @@ configure terminal
 ip domain-name croatia.local
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 ip http server
 ip http secure-server
 ip http authentication local
@@ -1112,8 +1112,8 @@ end
 
 ### Passo 6 – Cumprir a Part 6e: testar o port forwarding ANTES das ACLs
 A partir de um PC na rede ISEP ACADEMY:
-- abrir `http://<PUB_ZG>` e `https://<PUB_ZG>` → tem de aparecer a página (login `admin` / `cisco`)
-- `ssh admin@<PUB_ZG>` → tem de entrar no DHCP-Server
+- abrir `http://<PUB_ZG>` e `https://<PUB_ZG>` → tem de aparecer a página (login `cisco` / `classclass`)
+- `ssh cisco@<PUB_ZG>` → tem de entrar no DHCP-Server
 
 ✅ **Mostra estes testes ao professor agora** (ou guarda prints), porque o passo 7 vai bloquear o SSH de fora.
 
@@ -1121,7 +1121,7 @@ A partir de um PC na rede ISEP ACADEMY:
 É o bloco do passo 5 da MLS1-Zg, tal como está (NTP `10.1.255.1`, ACL `SSH-ADMIN-STAFF` só com ADMIN e STAFF).
 
 **Verificar a Part 10d:**
-- `ssh admin@<PUB_ZG>` a partir da ISEP → **recusado** (aparece `%SEC-6-IPACCESSLOGS … denied` no log)
+- `ssh cisco@<PUB_ZG>` a partir da ISEP → **recusado** (aparece `%SEC-6-IPACCESSLOGS … denied` no log)
 - `http(s)://<PUB_ZG>` → **continua a funcionar** (a ACL só se aplica ao SSH/VTY)
 - SSH a partir do PCA (ADMIN) ou do PCB (STAFF) para 10.1.10.10 → **OK**
 
@@ -1154,7 +1154,7 @@ CLI: `clear config` → `reset system` (ou "Recover-Config" no boot).
 | Pergunta | Resposta |
 |---|---|
 | System Name | `WLC1-Zg` |
-| Administrative user / password | `admin` / `cisco` |
+| Administrative user / password | `cisco` / `classclass` |
 | Management Interface IP / Netmask / Gateway | `10.1.10.30` / `255.255.255.0` / `10.1.10.1` |
 | Management Interface VLAN | `10` |
 | Management Interface Port | `1` |
@@ -1306,11 +1306,11 @@ switches
 [cisco:vars]
 ansible_connection=ansible.netcommon.network_cli
 ansible_network_os=cisco.ios.ios
-ansible_user=admin
-ansible_password=cisco
+ansible_user=cisco
+ansible_password=classclass
 ansible_become=yes
 ansible_become_method=enable
-ansible_become_password=class
+ansible_become_password=classclass
 ```
 `backup.yml`
 ```yaml
@@ -1343,8 +1343,8 @@ ls backups/
 | GUEST | portátil GUEST → 8.8.8.8 / → `10.1.10.10` | OK / falha |
 | VoIP | VLAN 40 → Internet / chamada 1001 → 2001 | falha / OK |
 | SSH | PCA (ADMIN) ou PCB (STAFF) → MLS1 / portátil GUEST → MLS1 | OK / recusado |
-| Port forwarding (antes das ACLs, Part 6e) | PC ISEP → `http(s)://<PUB_ZG>`, `ssh admin@<PUB_ZG>` | OK |
-| Port forwarding (depois das ACLs, Part 10d) | PC ISEP → `http(s)://<PUB_ZG>` / `ssh admin@<PUB_ZG>` | OK / recusado |
+| Port forwarding (antes das ACLs, Part 6e) | PC ISEP → `http(s)://<PUB_ZG>`, `ssh cisco@<PUB_ZG>` | OK |
+| Port forwarding (depois das ACLs, Part 10d) | PC ISEP → `http(s)://<PUB_ZG>` / `ssh cisco@<PUB_ZG>` | OK / recusado |
 | HSRP | `show standby brief` nas MLS | 1 Active + 1 Standby por VLAN |
 | NTP | `show ntp associations` em todos | `*` sincronizado |
 | SNMP/Syslog | LibreNMS | todos os equipamentos visíveis e com logs |
@@ -1354,13 +1354,13 @@ ls backups/
 ## ⏰ NO FINAL – Fechar a segurança e voltar a guardar (v5-nopass)
 
 > **Faz isto só no fim**, depois de **tudo** configurado, testado e guardado (incluindo as ACLs da Part 10), e **antes do backup com Ansible (Part 11)**.
-> Até aqui, a consola não pede password, não desliga por timeout e o `enable` não pede password, para poderes trabalhar sem stress. A configuração base já tem o hostname, o utilizador `admin` e o SSH; aqui só se fecha a consola e o `enable`.
+> Até aqui, a consola não pede password, não desliga por timeout e o `enable` não pede password, para poderes trabalhar sem stress. A configuração base já tem o hostname, o utilizador `cisco` (password `classclass`) e o SSH; aqui só se fecha a consola e o `enable`.
 
 **Em cada equipamento desta lista**, pela consola:
 ```
 enable
 configure terminal
-enable secret class
+enable secret classclass
 service password-encryption
 line console 0
  login local
@@ -1369,7 +1369,7 @@ end
 copy running-config startup-config
 ```
 
-**Verificar:** `exit` e voltar a entrar na consola: tem de pedir `admin` / `cisco`, e o `enable` tem de pedir `class`.
+**Verificar:** `exit` e voltar a entrar na consola: tem de pedir `cisco` / `classclass`, e o `enable` tem de pedir `classclass`.
 
 | Equipamento | Feito | Guardado de novo |
 |---|---|---|

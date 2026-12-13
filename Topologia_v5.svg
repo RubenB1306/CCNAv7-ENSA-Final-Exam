@@ -23,7 +23,7 @@
 </style>
 <rect width="1600" height="1190" fill="#ffffff"/>
 <text x="800" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#111827">CCNAv7 ENSA Final – Topologia com endereçamento (plano v5)</text>
-<text x="800" y="56" text-anchor="middle" font-size="12" fill="#4b5563">Túneis GRE sobre IPsec (crypto map CROATIA) · OSPF 100 area 0 · passwords admin/cisco · enable class · 🔴 = porta</text>
+<text x="800" y="56" text-anchor="middle" font-size="12" fill="#4b5563">Túneis GRE sobre IPsec (crypto map CROATIA) · OSPF 100 area 0 · login cisco/classclass · enable classclass · 🔴 = porta</text>
 
 <!-- ZONAS -->
 <rect class="zone" x="20" y="70" width="750" height="1100" rx="10"/>

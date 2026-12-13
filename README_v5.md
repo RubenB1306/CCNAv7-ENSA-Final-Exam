@@ -150,11 +150,11 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 | `<NTP_EXTERNO>` | servidor NTP externo | no dia (professor) |
 | `<MAC_TEL_1001>` … `<MAC_TEL_3001>` | MAC de cada telefone | no dia (`show ephone`) |
 
-Já preenchidos neste plano: DNS dos pools = **8.8.8.8** · VLAN de gestão = **99** em todos os locais · passwords no padrão das aulas Cisco: utilizador `admin` / **cisco**, enable secret **class**, Wi-Fi WIRELESS **cisco12345**, GUEST **guest12345** (o WPA2 exige mínimo 8 caracteres).
+Já preenchidos neste plano: DNS dos pools = **8.8.8.8** · VLAN de gestão = **99** em todos os locais · passwords no padrão das aulas Cisco: utilizador `cisco` / **classclass**, enable secret **classclass**, Wi-Fi WIRELESS **cisco12345**, GUEST **guest12345** (o WPA2 exige mínimo 8 caracteres).
 
 ### 2.5 Antes de começar
 
-- **Antes do lab:** nada a preencher (passwords já definidas: `cisco` / `class`). Se no SRWE usaste outras, troca-as com *Find & Replace*.
+- **Antes do lab:** nada a preencher (passwords já definidas: utilizador `cisco`, password e enable `classclass`). Se no SRWE usaste outras, troca-as com *Find & Replace*.
 - **No dia (depois da Part 3):**
   - `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>` → `show ip interface brief` em cada RT1
   - `<GW_ISP_ZG>`, `<GW_ISP_PL>`, `<GW_ISP_ST>` → `show dhcp lease`
@@ -308,7 +308,7 @@ copy running-config startup-config
 > ip domain-name croatia.local
 > crypto key generate rsa general-keys modulus 2048
 > ip ssh version 2
-> username admin privilege 15 secret cisco
+> username cisco privilege 15 secret classclass
 > ```
 > ✅ **BOA PRÁTICA:** 2048 bits em vez de 1024 (1024 já é considerado fraco). Se o IOS for antigo e demorar muito, 1024 também funciona para SSH v2.
 
@@ -376,11 +376,11 @@ switches
 [cisco:vars]
 ansible_connection=ansible.netcommon.network_cli
 ansible_network_os=cisco.ios.ios
-ansible_user=admin
-ansible_password=cisco
+ansible_user=cisco
+ansible_password=classclass
 ansible_become=yes
 ansible_become_method=enable
-ansible_become_password=class
+ansible_become_password=classclass
 ```
 
 `backup.yml`

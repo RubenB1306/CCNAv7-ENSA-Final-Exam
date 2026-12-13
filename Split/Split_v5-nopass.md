@@ -71,7 +71,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 | WLC (option 43) | 10.1.10.30 → `f1040a010a1e` |
 | Extensão | 3001 |
 | DNS | 8.8.8.8 |
-| Passwords | `admin` / `cisco` · enable `class` |
+| Passwords | `cisco` / `classclass` · enable `classclass` |
 
 **No dia – anota aqui e substitui nos comandos (Ctrl+H)**
 
@@ -117,7 +117,7 @@ hostname RT1-St
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
@@ -518,7 +518,7 @@ hostname SW1-St
 no ip domain-lookup
 ip domain-name croatia.local
 ! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
-username admin privilege 15 secret cisco
+username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
 ip ssh version 2
@@ -662,13 +662,13 @@ reload
 ## ⏰ NO FINAL – Fechar a segurança e voltar a guardar (v5-nopass)
 
 > **Faz isto só no fim**, depois de **tudo** configurado, testado e guardado (incluindo as ACLs da Part 10), e **antes do backup com Ansible (Part 11)**.
-> Até aqui, a consola não pede password, não desliga por timeout e o `enable` não pede password, para poderes trabalhar sem stress. A configuração base já tem o hostname, o utilizador `admin` e o SSH; aqui só se fecha a consola e o `enable`.
+> Até aqui, a consola não pede password, não desliga por timeout e o `enable` não pede password, para poderes trabalhar sem stress. A configuração base já tem o hostname, o utilizador `cisco` (password `classclass`) e o SSH; aqui só se fecha a consola e o `enable`.
 
 **Em cada equipamento desta lista**, pela consola:
 ```
 enable
 configure terminal
-enable secret class
+enable secret classclass
 service password-encryption
 line console 0
  login local
@@ -677,7 +677,7 @@ end
 copy running-config startup-config
 ```
 
-**Verificar:** `exit` e voltar a entrar na consola: tem de pedir `admin` / `cisco`, e o `enable` tem de pedir `class`.
+**Verificar:** `exit` e voltar a entrar na consola: tem de pedir `cisco` / `classclass`, e o `enable` tem de pedir `classclass`.
 
 | Equipamento | Feito | Guardado de novo |
 |---|---|---|

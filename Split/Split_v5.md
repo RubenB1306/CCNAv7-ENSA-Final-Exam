@@ -3,7 +3,7 @@
 Ficheiro **completo** para Split: tem tudo o que é preciso para configurar as máquinas desta cidade, incluindo os comandos comuns (fuso, NTP, SNMP, Syslog, SSH).
 As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão explicadas no [`Decisoes_e_Presuncoes_v5.md`](../Decisoes_e_Presuncoes_v5.md).
 
-**Máquinas:** RT1-St (router + CUCME) · SW1-St · AP1-St · PCD · telefone 3001
+**Máquinas:** Grila-ST (router + CUCME) · SW1-St · AP1-St · PCD · telefone 3001
 
 > **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
 > 🔎 **(P16)** Num 4221 as interfaces são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
@@ -16,7 +16,7 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 ```
               ISEP ACADEMY
                    │ Gig0/0 (DHCP)
-                RT1-St ──── Tunnel0 → Zagreb (10.0.0.6/30)
+                Grila-ST ──── Tunnel0 → Zagreb (10.0.0.6/30)
      Lo0 Multimedia  │  └── Tunnel1 → Pula   (10.0.0.10/30)
      Lo2 Communication│ Gig0/1 (subinterfaces .5 .30 .40 .50 .60)
                      │
@@ -37,7 +37,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 **Redes (bloco 10.3.0.0/16 · sumário `10.3.0.0 0.0.255.255`)**
 
-| Rede | Interface no RT1-St | Rede / máscara | Wildcard | Gateway |
+| Rede | Interface no Grila-ST | Rede / máscara | Wildcard | Gateway |
 |---|---|---|---|---|
 | Multimedia (50 users) | Loopback0 | 10.3.100.0 /26 (255.255.255.192) | 0.0.0.63 | 10.3.100.1 |
 | ~~Design~~ (Lo1) → **VOIP** | Loopback1 → **Gig0/1.40** | 10.3.40.0 /24 (255.255.255.0) | 0.0.0.255 | 10.3.40.1 |
@@ -52,12 +52,12 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Equipamento | Interface | IP / máscara | Gateway / ligação |
 |---|---|---|---|
-| RT1-St | Gig0/0 | DHCP (ISEP) | Internet Connection |
-| RT1-St | Tunnel0 | 10.0.0.6 /30 | → Zagreb 10.0.0.5 |
-| RT1-St | Tunnel1 | 10.0.0.10 /30 | → Pula 10.0.0.9 |
-| RT1-St | Gig0/1 | trunk (subinterfaces acima) | → SW1-St Fa0/2 |
+| Grila-ST | Gig0/0 | DHCP (ISEP) | Internet Connection |
+| Grila-ST | Tunnel0 | 10.0.0.6 /30 | → Zagreb 10.0.0.5 |
+| Grila-ST | Tunnel1 | 10.0.0.10 /30 | → Pula 10.0.0.9 |
+| Grila-ST | Gig0/1 | trunk (subinterfaces acima) | → SW1-St Fa0/2 |
 | SW1-St | Vlan99 | 10.3.99.11 /24 | gw 10.3.99.1 |
-| PCD / telefone 3001 / AP1-St / portáteis | – | DHCP (pools no RT1-St) | V30 / V40 / V5 / V50-60 |
+| PCD / telefone 3001 / AP1-St / portáteis | – | DHCP (pools no Grila-ST) | V30 / V40 / V5 / V50-60 |
 
 **Outros valores usados**
 
@@ -77,11 +77,11 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Placeholder | Onde ver | Valor no dia |
 |---|---|---|
-| `<PUB_ST>` | RT1-St: `show ip interface brief` | ________ |
-| `<GW_ISP_ST>` | RT1-St: `show dhcp lease` | ________ |
+| `<PUB_ST>` | Grila-ST: `show ip interface brief` | ________ |
+| `<GW_ISP_ST>` | Grila-ST: `show dhcp lease` | ________ |
 | `<PUB_ZG>` | pedir a Zagreb | ________ |
 | `<PUB_PL>` | pedir a Pula | ________ |
-| `<MAC_TEL_3001>` | RT1-St: `show ephone` | ________ |
+| `<MAC_TEL_3001>` | Grila-ST: `show ephone` | ________ |
 
 ---
 
@@ -98,7 +98,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 ---
 
-## 3. RT1-St – passo a passo
+## 3. Grila-ST – passo a passo
 
 ### Passo 1 – Limpar (Part 1)
 ```
@@ -113,7 +113,7 @@ reload
 ```
 enable
 configure terminal
-hostname RT1-St
+hostname Grila-ST
 no ip domain-lookup
 ip domain-name croatia.local
 enable secret classclass
@@ -412,7 +412,7 @@ telephony-service
 end
 ```
 **Verificar:** `show ephone registered`, `show ip dhcp binding`; ligar 3001 → 1001 e 3001 → 2001.
-> Aqui o template do Annex 2 serve tal como está, porque o RT1-St **é** o gateway da VLAN 40. ⚠️ **E8/E9/E11** 2 dial-peers, `tftp-server`, `lease 7`.
+> Aqui o template do Annex 2 serve tal como está, porque o Grila-ST **é** o gateway da VLAN 40. ⚠️ **E8/E9/E11** 2 dial-peers, `tftp-server`, `lease 7`.
 
 ### Passo 9 – Comandos comuns (NTP → `10.0.0.5`) (Parts 7/8/9/10c/10d)
 ```
@@ -548,7 +548,7 @@ vlan 999
 exit
 !
 interface FastEthernet0/2
- description Trunk to RT1-St Gig0/1
+ description Trunk to Grila-ST Gig0/1
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,30,50,60,99
@@ -592,7 +592,7 @@ vlan 40
  name VOIP
 exit
 interface FastEthernet0/2
- description Trunk to RT1-St Gig0/1
+ description Trunk to Grila-ST Gig0/1
  switchport trunk allowed vlan add 40
 exit
 interface FastEthernet0/16
@@ -620,8 +620,8 @@ show running-config interface fa0/21
 - Fa0/21 → AP1-St: 🔎 **P8** trunk native 5, allowed 5,50,60 (FlexConnect)
 
 ### Passo 5 – Comandos comuns (NTP → `10.0.0.5`)
-É o bloco do passo 9 do RT1-St, tal como está (com `snmp-server location Split-BR`).
-> 🔎 **P6** O SW1-St precisa de IP de gestão e de `ip default-gateway` (vêm do SRWE). A rede de gestão tem de estar no OSPF (passo 6 do RT1-St), senão o NTP, o SNMP e o Syslog não chegam a Zagreb.
+É o bloco do passo 9 do Grila-ST, tal como está (com `snmp-server location Split-BR`).
+> 🔎 **P6** O SW1-St precisa de IP de gestão e de `ip default-gateway` (vêm do SRWE). A rede de gestão tem de estar no OSPF (passo 6 do Grila-ST), senão o NTP, o SNMP e o Syslog não chegam a Zagreb.
 
 ### Passo 6 – Guardar
 ```
@@ -651,10 +651,10 @@ reload
 
 | Teste | De → Para | Resultado esperado |
 |---|---|---|
-| Túneis | RT1-St → 10.0.0.5 / 10.0.0.9 | OK |
+| Túneis | Grila-ST → 10.0.0.5 / 10.0.0.9 | OK |
 | Conectividade | PCD → PCA (Zagreb) / PCC (Pula) | OK |
-| Internet | PCD → 8.8.8.8 · RT1-St `ping 8.8.8.8 source Lo0` | OK |
+| Internet | PCD → 8.8.8.8 · Grila-ST `ping 8.8.8.8 source Lo0` | OK |
 | GUEST | portátil GUEST → 8.8.8.8 / → PCD | OK / falha |
 | VoIP | VLAN 40 → Internet / chamada 3001 → 1001 / 2001 | falha / OK |
-| SSH | PCD (STAFF) → RT1-St / portátil GUEST → RT1-St | OK / recusado |
+| SSH | PCD (STAFF) → Grila-ST / portátil GUEST → Grila-ST | OK / recusado |
 | NTP | `show ntp associations` | `*` sincronizado |

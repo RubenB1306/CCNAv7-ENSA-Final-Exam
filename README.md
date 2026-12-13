@@ -8,7 +8,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 | [`README.md`](README.md) | Addressing plan (IPv4/IPv6), parameters, common commands, L2 security policy, Parts 1, 9c and 11, test plan, notes |
 | [`Zagreb/README.md`](Zagreb/README.md) | RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV (CUCME), WLC1-Zg, AP1-Zg |
 | [`Pula/README.md`](Pula/README.md) | 4Fun-Pl (CUCME), SW1-Pl, AP1-Pl |
-| [`Split/README.md`](Split/README.md) | RT1-St (CUCME), SW1-St, AP1-St |
+| [`Split/README.md`](Split/README.md) | Grila-ST (CUCME, RT1-St in the topology), SW1-St, AP1-St |
 | [`ccnav7_ensa_final_lab-2026.pdf`](ccnav7_ensa_final_lab-2026.pdf) | ENSA assignment (PDF) |
 
 **Recommended order:** Part 1 (wipe + SDM) → common base (section 6) on every IOS device → **Part 2 (SRWE base)** of each site: switches first, then MLS/routers, then DHCP-SRV, WLC and APs → ENSA Parts 3 to 10 per site → test plan (section 10).
@@ -26,7 +26,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 ```
                       ISEP ACADEMY (Internet / DHCP)   (replaces SW0 from SRWE)
               Gig0/2 │           Gig0/0 │           Gig0/0 │
-                  RT1-Zg            4Fun-Pl             RT1-St
+                  RT1-Zg            4Fun-Pl             Grila-ST
    GRE/IPSec tunnels: Zg–Pl (10.0.0.0/30) · Zg–St (10.0.0.4/30) · Pl–St (10.0.0.8/30)
 
    Zagreb:  RT1-Zg Gig0/0 ── Gig0/1 MLS1-Zg ══ Po1 (Gig0/2-3, static) ══ MLS2-Zg Gig0/1 ── Gig0/1 RT1-Zg
@@ -34,7 +34,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
             SW1-Zg: Fa0/1-5 SERVERS (DHCP-SRV Fa0/1, Server 1 Fa0/2) · Fa0/6-13 ADMIN+VoIP (PCA + 1001 Fa0/10) · Fa0/14-20 STAFF+VoIP
             SW2-Zg: Fa0/1-10 ADMIN+VoIP · Fa0/11-20 STAFF+VoIP (PCB + 1002 Fa0/20) · Fa0/21-22 APs (AP1-Zg Fa0/21) · Fa0/23 WLC
    Pula:    4Fun-Pl Gig0/1 ── Fa0/2 SW1-Pl: PCC Fa0/1 · phone 2001 Fa0/16 · AP1-Pl Fa0/21
-   Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St: PCD Fa0/1 · phone 3001 Fa0/16 · AP1-St Fa0/21
+   Split:   Grila-ST Gig0/1 ── Fa0/2 SW1-St: PCD Fa0/1 · phone 3001 Fa0/16 · AP1-St Fa0/21
 ```
 
 > **Router Internet ports (lab cabling):** RT1-Zg uses Gig0/2 (Gig0/0 and Gig0/1 go to the MLS). The Pula and Split routers only use two ports: **Gig0/1 → switch Fa0/2** and **Gig0/0 → ISEP ACADEMY**.
@@ -102,7 +102,7 @@ HSRP (IPv4): `.1` of each subnet = virtual IP, `.2` = MLS1-Zg, `.3` = MLS2-Zg. I
 
 ### 2.4 Split – BR (172.20.12.0/23 · 2001:C::/61)
 
-| Network | Interface | IPv4 subnet | Mask | Gateway (RT1-St) | IPv6 /64 (gateway `::1`) | Note |
+| Network | Interface | IPv4 subnet | Mask | Gateway (Grila-ST) | IPv6 /64 (gateway `::1`) | Note |
 |---|---|---|---|---|---|---|
 | STAFF | Gig0/1.30 (VLAN 30) | 172.20.12.0/25 | 255.255.255.128 | 172.20.12.1 | 2001:C:0:0::/64 |  |
 | WIRELESS | Gig0/1.50 (VLAN 50) | 172.20.12.128/25 | 255.255.255.128 | 172.20.12.129 | 2001:C:0:1::/64 |  |
@@ -142,13 +142,13 @@ HSRP (IPv4): `.1` of each subnet = virtual IP, `.2` = MLS1-Zg, `.3` = MLS2-Zg. I
 | 4Fun-Pl | Tunnel1 | 10.0.0.9 | /30 | FE80::20 | VPN Pula-Split | N/A |
 | SW1-Pl | VLAN 6 | 172.20.11.138 | /29 | 2001:B:0:7::2 | Management | 172.20.11.137 |
 | AP1-Pl | Fa1 | 172.20.11.130 | /29 | – | AP Pula | 172.20.11.129 |
-| RT1-St | Gig0/0 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
-| RT1-St | Tunnel0 | 10.0.0.6 | /30 | FE80::30 | VPN Split-Zagreb | N/A |
-| RT1-St | Tunnel1 | 10.0.0.10 | /30 | FE80::30 | VPN Split-Pula | N/A |
+| Grila-ST | Gig0/0 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| Grila-ST | Tunnel0 | 10.0.0.6 | /30 | FE80::30 | VPN Split-Zagreb | N/A |
+| Grila-ST | Tunnel1 | 10.0.0.10 | /30 | FE80::30 | VPN Split-Pula | N/A |
 | SW1-St | VLAN 6 | 172.20.13.234 | /29 | 2001:C:0:7::2 | Management | 172.20.13.233 |
 | AP1-St | Fa1 | 172.20.13.226 | /29 | – | AP Split | 172.20.13.225 |
 
-Link-local addresses (SRWE Part 6d): RT1-Zg FE80::1 · MLS1-Zg FE80::2 · MLS2-Zg FE80::3 · DHCP-SRV FE80::4 · SW1-Zg FE80::11 · SW2-Zg FE80::12 · 4Fun-Pl FE80::20 · SW1-Pl FE80::21 · RT1-St FE80::30 · SW1-St FE80::31.
+Link-local addresses (SRWE Part 6d): RT1-Zg FE80::1 · MLS1-Zg FE80::2 · MLS2-Zg FE80::3 · DHCP-SRV FE80::4 · SW1-Zg FE80::11 · SW2-Zg FE80::12 · 4Fun-Pl FE80::20 · SW1-Pl FE80::21 · Grila-ST FE80::30 · SW1-St FE80::31.
 
 ### 2.6 End devices
 
@@ -172,7 +172,7 @@ On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfi
 | Zagreb | with PCA | 1001 | SW1-Zg Fa0/10 | 172.20.0.0/23 | 172.20.7.40 (DHCP-SRV) |
 | Zagreb | with PCB | 1002 | SW2-Zg Fa0/20 | 172.20.0.0/23 | 172.20.7.40 (DHCP-SRV) |
 | Pula | – | 2001 | SW1-Pl Fa0/16 | 172.20.11.64/26 | 172.20.11.65 (4Fun-Pl) |
-| Split | – | 3001 | SW1-St Fa0/16 | 172.20.13.64/26 | 172.20.13.65 (RT1-St) |
+| Split | – | 3001 | SW1-St Fa0/16 | 172.20.13.64/26 | 172.20.13.65 (Grila-ST) |
 
 ---
 
@@ -192,7 +192,7 @@ On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfi
 | Keys | Zagreb–Pula `z4gr3bPvl4` · Zagreb–Split `z4gr3b$pl1t` · Pula–Split `Pvl4$pl1t` |
 | Transform set / crypto map | **TSET** (ESP AES 128 SHA) · **CROATIA** (seq 10 and 20) |
 | OSPF | IPv4 process **100**, area 0, `network <interface-IP> 0.0.0.0` · IPv6: OSPFv3 process 100, area 0 |
-| Router-IDs | RT1-Zg 1.1.1.1 · 4Fun-Pl 2.2.2.2 · RT1-St 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
+| Router-IDs | RT1-Zg 1.1.1.1 · 4Fun-Pl 2.2.2.2 · Grila-ST 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
 | NAT | standard ACL `NAT-INSIDE` (172.20.0.0/20 + tunnels) + PAT on the Internet interface · RT1-Zg: TCP 80/443/22 → 172.20.7.40 |
 | NTP | RT1-Zg ← `pt.pool.ntp.org`; everything else ← RT1-Zg (table below) |
 | SNMP / Syslog | v2c community `cisco` RO only from 172.20.7.50 · syslog 172.20.7.50, trap informational |
@@ -206,7 +206,7 @@ On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfi
 | RT1-Zg | `pt.pool.ntp.org` (see Zagreb) |
 | MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, WLC1-Zg | 172.20.7.97 |
 | 4Fun-Pl, SW1-Pl | 10.0.0.1 |
-| RT1-St, SW1-St | 10.0.0.5 |
+| Grila-ST, SW1-St | 10.0.0.5 |
 
 ### Management addresses (`ip host` table)
 
@@ -222,7 +222,7 @@ On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfi
 | SERVER1 | 172.20.7.50 |
 | 4Fun-Pl | 10.0.0.2 |
 | SW1-Pl | 172.20.11.138 |
-| RT1-St | 10.0.0.6 |
+| Grila-ST | 10.0.0.6 |
 | SW1-St | 172.20.13.234 |
 
 ---
@@ -288,7 +288,7 @@ The SRWE inter-site links (Gig0/2.102 / .103 / .203 through SW0) are not created
 
 ## 6. Common configuration for ALL IOS devices (SRWE Part 3 + ENSA Parts 8, 9, 10c/d)
 
-Apply on RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, 4Fun-Pl, SW1-Pl, RT1-St and SW1-St.
+Apply on RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, 4Fun-Pl, SW1-Pl, Grila-ST and SW1-St.
 Only change the `hostname` and the `ntp server` (table in section 3).
 
 ```
@@ -328,7 +328,7 @@ ip host DHCP-SRV 172.20.7.40
 ip host SERVER1 172.20.7.50
 ip host 4Fun-Pl 10.0.0.2
 ip host SW1-Pl 172.20.11.138
-ip host RT1-St 10.0.0.6
+ip host Grila-ST 10.0.0.6
 ip host SW1-St 172.20.13.234
 !
 ! ---------- Time zone (ENSA Annex 2) ----------
@@ -439,7 +439,7 @@ mkdir -p ~/ensa-backup && cd ~/ensa-backup
 [routers]
 RT1-Zg   ansible_host=172.20.7.97
 4Fun-Pl   ansible_host=10.0.0.2
-RT1-St   ansible_host=10.0.0.6
+Grila-ST   ansible_host=10.0.0.6
 DHCP-SRV ansible_host=172.20.7.40
 
 [switches]
@@ -507,7 +507,7 @@ Run the tests in this order: each one depends on the previous ones.
 | 12 | 6c | Internet | PCA, PCC, PCD | `ping 8.8.8.8` · `nslookup cisco.com` | success |
 | 13 | 6 | NAT | each RT1 | `show ip nat translations` | inside 172.20.x.x translated to the Internet interface |
 | 14 | 6e | Port forwarding | PC on the ISEP ACADEMY network | `http://<PUB_ZG>` · `https://<PUB_ZG>` · `ssh cisco@<PUB_ZG>` | DHCP-SRV login / SSH prompt |
-| 15 | 7 | Phones | DHCP-SRV, 4Fun-Pl, RT1-St | `show ephone registered` | phones `REGISTERED` |
+| 15 | 7 | Phones | DHCP-SRV, 4Fun-Pl, Grila-ST | `show ephone registered` | phones `REGISTERED` |
 | 16 | 7 | Calls | phone 1001 | dial 1002, 2001, 3001 | all ring |
 | 17 | 8 | NTP | each device | `show ntp status` | `Clock is synchronized` |
 | 18 | 9 | Syslog | any device | `conf t` → `exit`, then LibreNMS → Syslog | `%SYS-5-CONFIG_I` appears |

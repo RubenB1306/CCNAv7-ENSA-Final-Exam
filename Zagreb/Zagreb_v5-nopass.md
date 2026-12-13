@@ -600,6 +600,18 @@ line vty 0 15
 end
 ```
 
+### Passo 5b – DTP desligado nos trunks (SRWE Part 5d)
+```
+configure terminal
+interface range GigabitEthernet1/0/2 - 5
+ switchport nonegotiate
+interface Port-channel1
+ switchport nonegotiate
+end
+copy running-config startup-config
+```
+> As MLS não têm portas de acesso, por isso não levam port security, DHCP snooping nem DAI (isso fica nos SW de acesso). Na **MLS2-Zg** é o mesmo bloco.
+
 ### Passo 6 – ACLs GUEST e VoIP (Part 10a/b)
 ```
 configure terminal
@@ -1018,6 +1030,80 @@ show vlan brief
 ### Passo 4 – Comandos comuns (NTP → `10.1.255.1`)
 É o bloco do passo 5 da MLS1-Zg, tal como está (o NTP também é `10.1.255.1`).
 
+### Passo 4b – Segurança de camada 2 (SRWE Part 10)
+> **SRWE Part 10 (segurança de camada 2).** Não é pedida no ENSA, mas vem da configuração do SRWE.
+> - **Port security** nas portas de acesso das VLANs 10/20/30: máx. 5 MACs, `shutdown`, aging de 5 min por inatividade
+> - **DHCP snooping:** só confiam as portas que precisam (uplinks e servidor DHCP); as outras ficam limitadas a 5 pps
+> - **DAI** nas VLANs 10/20/30 (no VLAN 10, os servidores com IP fixo entram por uma ARP ACL)
+> - **DTP desligado** (`switchport nonegotiate`)
+> - PortFast + BPDU guard (já estão na base)
+>
+> ⚠️ Faz este passo **depois** de o resto do switch estar a funcionar e com os PCs/telefones ligados. Se uma porta ficar *err-disabled*: `show interfaces status err-disabled` → resolver a causa → `shutdown` / `no shutdown` na porta.
+
+> 🔎 Antes de colar, troca `<MAC_DHCP_SRV>` (DHCP-Server: `show interfaces g0/0` → *address is*) e `<MAC_SRV1>` (VM do LibreNMS: `show mac address-table interface fa0/2`). Formato `xxxx.xxxx.xxxx`. Sem isto, o DAI bloqueia o DHCP-Server e o Server 1 (têm IP fixo, não aparecem no DHCP snooping).
+```
+configure terminal
+ip dhcp snooping
+ip dhcp snooping vlan 5,10,20,30,40,50,60
+no ip dhcp snooping information option
+!
+arp access-list STATIC-HOSTS
+ permit ip host 10.1.10.10 mac host <MAC_DHCP_SRV>
+ permit ip host 10.1.10.20 mac host <MAC_SRV1>
+exit
+ip arp inspection vlan 10,20,30
+ip arp inspection filter STATIC-HOSTS vlan 10
+ip arp inspection validate src-mac dst-mac
+!
+! ---- Trunks para as MLS: confiáveis ----
+interface range GigabitEthernet0/1 - 2
+ switchport nonegotiate
+ ip dhcp snooping trust
+ ip arp inspection trust
+!
+! ---- Fa0/1 DHCP-Server: a única porta de acesso confiável para DHCP ----
+interface FastEthernet0/1
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping trust
+!
+! ---- Fa0/2 Server 1 · Fa0/10 PCA + telefone ----
+interface FastEthernet0/2
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
+interface FastEthernet0/10
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
+end
+copy running-config startup-config
+```
+> ✅ `no ip dhcp snooping information option`: sem isto o switch acrescenta a option 82 e o relay das MLS deita fora os pedidos DHCP.
+
+**Verificar:**
+```
+show port-security
+show port-security interface fa0/10
+show ip dhcp snooping
+show ip dhcp snooping binding
+show ip arp inspection vlan 20
+show ip arp inspection statistics
+show interfaces status err-disabled
+```
+
 ### Passo 5 – Guardar
 ```
 show ntp associations
@@ -1109,6 +1195,64 @@ show interfaces trunk
 
 ### Passo 4 – Comandos comuns (NTP → `10.1.255.5`)
 É o bloco do passo 5 da MLS1-Zg, com `ntp server 10.1.255.5`.
+
+### Passo 4b – Segurança de camada 2 (SRWE Part 10)
+> **SRWE Part 10 (segurança de camada 2).** Não é pedida no ENSA, mas vem da configuração do SRWE.
+> - **Port security** nas portas de acesso das VLANs 10/20/30: máx. 5 MACs, `shutdown`, aging de 5 min por inatividade
+> - **DHCP snooping:** só confiam as portas que precisam (uplinks e servidor DHCP); as outras ficam limitadas a 5 pps
+> - **DAI** nas VLANs 10/20/30 (no VLAN 10, os servidores com IP fixo entram por uma ARP ACL)
+> - **DTP desligado** (`switchport nonegotiate`)
+> - PortFast + BPDU guard (já estão na base)
+>
+> ⚠️ Faz este passo **depois** de o resto do switch estar a funcionar e com os PCs/telefones ligados. Se uma porta ficar *err-disabled*: `show interfaces status err-disabled` → resolver a causa → `shutdown` / `no shutdown` na porta.
+
+```
+configure terminal
+ip dhcp snooping
+ip dhcp snooping vlan 5,10,20,30,40,50,60
+no ip dhcp snooping information option
+ip arp inspection vlan 10,20,30
+ip arp inspection validate src-mac dst-mac
+!
+! ---- Trunks para as MLS e para o WLC: confiáveis ----
+interface range GigabitEthernet0/1 - 2
+ switchport nonegotiate
+ ip dhcp snooping trust
+ ip arp inspection trust
+interface FastEthernet0/23
+ switchport nonegotiate
+ ip dhcp snooping trust
+ ip arp inspection trust
+!
+! ---- Fa0/20 PCB + telefone (VLAN 30) ----
+interface FastEthernet0/20
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
+!
+! ---- Fa0/21 AP1-Zg (VLAN 5: sem port security, só limite de DHCP) ----
+interface FastEthernet0/21
+ switchport nonegotiate
+ ip dhcp snooping limit rate 5
+end
+copy running-config startup-config
+```
+> ✅ A Fa0/23 (WLC) é confiável: o WLC está na VLAN 10 com IP fixo e reencaminha o DHCP dos clientes wireless.
+
+**Verificar:**
+```
+show port-security
+show port-security interface fa0/20
+show ip dhcp snooping
+show ip dhcp snooping binding
+show ip arp inspection vlan 30
+show ip arp inspection statistics
+show interfaces status err-disabled
+```
 
 ### Passo 5 – Guardar
 `copy running-config startup-config`

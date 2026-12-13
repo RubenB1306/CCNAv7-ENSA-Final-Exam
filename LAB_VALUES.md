@@ -35,6 +35,8 @@ These are the values used by the `*_v5-nopass.md` files (10.x plan). Before past
 | Gig0/2 mask | RT1-Zg: `show dhcp lease` → *Subnet mask* | 255.255.255.0 (ISEP network 172.16.201.0/24, DHCP server 172.16.201.254, lease 4 h) | 13/12 21:57 |
 | `<ISEP_NET> <ISEP_WC>` | network + wildcard of Gig0/2 (e.g. `172.16.201.0 0.0.0.255` for a /24) | `172.16.201.0 0.0.0.255` | 13/12 21:57 |
 | `<NTP_EXTERNO>` | ask the instructor (fallback: `pt.pool.ntp.org` + `ip name-server 8.8.8.8`, or `ntp master 3`) | `pt.pool.ntp.org` (fallback: `ntp master 3`) | 13/12 21:57 |
+| `<MAC_DHCP_SRV>` | DHCP-Server: `show interfaces g0/0` → *address is* (for the DAI ARP ACL on SW1-Zg) | | |
+| `<MAC_SRV1>` | SW1-Zg: `show mac address-table interface fa0/2` (LibreNMS VM, 10.1.10.20) | | |
 | `<MAC_TEL_1001>` | DHCP-Server: `show ephone` (phone on SW1-Zg Fa0/10), format `xxxx.xxxx.xxxx` | | |
 | `<MAC_TEL_1002>` | DHCP-Server: `show ephone` (phone on SW2-Zg Fa0/20) | | |
 | AP1-Zg current name | WLC: `show ap summary` | | |

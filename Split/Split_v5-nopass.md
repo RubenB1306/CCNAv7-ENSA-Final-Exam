@@ -624,6 +624,68 @@ show running-config interface fa0/21
 É o bloco do passo 9 do Grila-ST, tal como está (com `snmp-server location Split-BR`).
 > 🔎 **P6** O SW1-St precisa de IP de gestão e de `ip default-gateway` (vêm do SRWE). A rede de gestão tem de estar no OSPF (passo 6 do Grila-ST), senão o NTP, o SNMP e o Syslog não chegam a Zagreb.
 
+### Passo 5b – Segurança de camada 2 (SRWE Part 10)
+> **SRWE Part 10 (segurança de camada 2).** Não é pedida no ENSA, mas vem da configuração do SRWE.
+> - **Port security** nas portas de acesso das VLANs 10/20/30: máx. 5 MACs, `shutdown`, aging de 5 min por inatividade
+> - **DHCP snooping:** só confiam as portas que precisam (uplinks e servidor DHCP); as outras ficam limitadas a 5 pps
+> - **DAI** nas VLANs 10/20/30 (no VLAN 10, os servidores com IP fixo entram por uma ARP ACL)
+> - **DTP desligado** (`switchport nonegotiate`)
+> - PortFast + BPDU guard (já estão na base)
+>
+> ⚠️ Faz este passo **depois** de o resto do switch estar a funcionar e com os PCs/telefones ligados. Se uma porta ficar *err-disabled*: `show interfaces status err-disabled` → resolver a causa → `shutdown` / `no shutdown` na porta.
+
+```
+configure terminal
+ip dhcp snooping
+ip dhcp snooping vlan 5,30,40,50,60
+no ip dhcp snooping information option
+ip arp inspection vlan 30
+ip arp inspection validate src-mac dst-mac
+!
+! ---- Fa0/2 trunk para o router (é o servidor DHCP): confiável ----
+interface FastEthernet0/2
+ switchport nonegotiate
+ ip dhcp snooping trust
+ ip arp inspection trust
+!
+! ---- Fa0/1 PC · Fa0/16 telefone (VLAN 30) ----
+interface FastEthernet0/1
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
+interface FastEthernet0/16
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
+!
+! ---- Fa0/21 AP (trunk FlexConnect): sem port security, só limite de DHCP ----
+interface FastEthernet0/21
+ switchport nonegotiate
+ ip dhcp snooping limit rate 5
+end
+copy running-config startup-config
+```
+> ✅ `no ip dhcp snooping information option`: sem isto o switch acrescenta a option 82 e o servidor DHCP do router recusa os pedidos (os PCs deixam de receber IP).
+
+**Verificar:**
+```
+show port-security
+show port-security interface fa0/1
+show ip dhcp snooping
+show ip dhcp snooping binding
+show ip arp inspection vlan 30
+show ip arp inspection statistics
+show interfaces status err-disabled
+```
+
 ### Passo 6 – Guardar
 ```
 show ntp associations

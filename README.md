@@ -1,166 +1,176 @@
 # CCNAv7 ENSA – Final Exam (Zagreb · Pula · Split)
 
 Croatian company with its headquarters in **Zagreb (HQ)** and branches in **Pula** and **Split**.
-Sites are interconnected through **GRE over IPSec tunnels**. Each RT1 gets its public address via **DHCP from the ISEP ACADEMY network** (Gig0/2).
+The ENSA lab continues the SRWE deployment: the SRWE addressing and configuration are kept, and the links between sites become **GRE over IPSec tunnels**. Each RT1 gets its public address via **DHCP from the ISEP ACADEMY network** (Gig0/2).
 
 | File | Contents |
 |---|---|
-| [`README.md`](README.md) | Addressing plan, parameters, common commands, L2 security policy, Parts 1, 9c and 11, test plan, notes |
-| [`Zagreb/README.md`](Zagreb/README.md) | RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-Server (CUCME), WLC |
-| [`Pula/README.md`](Pula/README.md) | RT1-Pl (CUCME), SW1-Pl |
-| [`Split/README.md`](Split/README.md) | RT1-St (CUCME), SW1-St |
+| [`README.md`](README.md) | Addressing plan (IPv4/IPv6), parameters, common commands, L2 security policy, Parts 1, 9c and 11, test plan, notes |
+| [`Zagreb/README.md`](Zagreb/README.md) | RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV (CUCME), WLC1-Zg, AP1-Zg |
+| [`Pula/README.md`](Pula/README.md) | RT1-Pl (CUCME), SW1-Pl, AP1-Pl |
+| [`Split/README.md`](Split/README.md) | RT1-St (CUCME), SW1-St, AP1-St |
+| [`ccnav7_ensa_final_lab-2026.pdf`](ccnav7_ensa_final_lab-2026.pdf) | ENSA assignment (PDF) |
 
-**Recommended order:** Part 1 (wipe) → common base (section 6) on every device → Part 2 base of each site (switches first, then MLS/routers, then DHCP-Server and WLC) → Parts 3 to 10 per site → test plan (section 10).
+**Recommended order:** Part 1 (wipe + SDM) → common base (section 6) on every IOS device → **Part 2 (SRWE base)** of each site: switches first, then MLS/routers, then DHCP-SRV, WLC and APs → ENSA Parts 3 to 10 per site → test plan (section 10).
 
-> **Addressing designed from scratch.** Instead of reloading the SRWE configs (Part 2), each site has a **"Part 2 – Base configuration"** section with VLANs, trunks, SVIs/subinterfaces, HSRP and DHCP.
->
-> The only values that can't be known in advance:
+> Values that can only be read in the lab:
 > - `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>`: the IP each Gig0/2 receives via DHCP (`show ip interface brief`)
 > - `<MAC_TEL_xxxx>`: each phone's MAC address (label under the phone, or `show cdp neighbors detail`)
 > - `<CURRENT_NAME_AP_…>`: the APs' default names on the WLC (`show ap summary`)
+> - `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>`, `<MAC_SRV1_PC>`: MACs of the static hosts in VLAN 10, for the DAI ARP ACL (`show mac address-table interface fa0/1`)
 
 ---
 
 ## 1. Topology (summary)
 
 ```
-                      ISEP ACADEMY (Internet / DHCP)
+                      ISEP ACADEMY (Internet / DHCP)   (replaces SW0 from SRWE)
               Gig0/2 │           Gig0/2 │           Gig0/2 │
                   RT1-Zg            RT1-Pl             RT1-St
    GRE/IPSec tunnels: Zg–Pl (10.0.0.0/30) · Zg–St (10.0.0.4/30) · Pl–St (10.0.0.8/30)
 
-   Zagreb:  RT1-Zg Gig0/0 ── Gig0/1 MLS1-Zg ══ Po1 (Gig0/2-3) ══ MLS2-Zg Gig0/1 ── Gig0/1 RT1-Zg
-            MLS1 Gig0/5 ── Gig0/2 SW1-Zg     MLS2 Gig0/4 ── Gig0/1 SW1-Zg
-            MLS1 Gig0/4 ── Gig0/1 SW2-Zg     MLS2 Gig0/5 ── Gig0/2 SW2-Zg
-            SW1-Zg: Server 1, DHCP-Server, PCA + 1001 (Fa0/10)
-            SW2-Zg: PCB + 1002 (Fa0/20), AP1-Zg (Fa0/21), WLC (Fa0/23)
-   Pula:    RT1-Pl Gig0/1 ── Fa0/2 SW1-Pl: PCC (Fa0/1), 2001 (Fa0/16), AP1-Pl (Fa0/21)
-   Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St: PCD (Fa0/1), 3001 (Fa0/16), AP1-St (Fa0/21)
+   Zagreb:  RT1-Zg Gig0/0 ── Gig0/1 MLS1-Zg ══ Po1 (Gig0/2-3, static) ══ MLS2-Zg Gig0/1 ── Gig0/1 RT1-Zg
+            MLS1/MLS2 Gig0/4-5 ── Gig0/1-2 SW1-Zg / SW2-Zg (trunks)
+            SW1-Zg: Fa0/1-5 SERVERS (Server 1 Fa0/1, DHCP-SRV Fa0/2) · Fa0/6-13 ADMIN+VoIP (PCA + 1001 Fa0/10) · Fa0/14-20 STAFF+VoIP
+            SW2-Zg: Fa0/1-10 ADMIN+VoIP · Fa0/11-20 STAFF+VoIP (PCB + 1002 Fa0/20) · Fa0/21-22 APs (AP1-Zg Fa0/21) · Fa0/23 WLC
+   Pula:    RT1-Pl Gig0/1 ── Fa0/1 SW1-Pl: Fa0/2-15 STAFF (PCC) · Fa0/16 phone 2001 · Fa0/21-22 APs (AP1-Pl)
+   Split:   RT1-St Gig0/1 ── Fa0/1 SW1-St: Fa0/2-15 STAFF (PCD) · Fa0/16 phone 3001 · Fa0/21-22 APs (AP1-St)
 ```
+
+> The ENSA drawing labels the router link of the branch switches as Fa0/2. The SRWE assignment (whose configuration is reused) defines **Fa0/1** as the trunk to the router and Fa0/2-15 as STAFF access ports. Check the cabling in the lab: if the router really is on Fa0/2, swap the two port blocks in the branch files.
 
 ---
 
-## 2. Addressing plan
+## 2. Addressing plan (SRWE Part 1)
 
-**Logic:** `10.<site>.<VLAN>.0`, where site 1 = Zagreb, 2 = Pula and 3 = Split. Each site is a **/16**, which keeps the ACL and NAT summaries simple. `10.0.0.0/28` is reserved for the tunnels.
+### 2.1 Address blocks (from the SRWE assignment)
 
-| Block | Use | Summary (ACL) |
+| Location | IPv4 | IPv6 |
 |---|---|---|
-| 10.0.0.0/28 | IPSec tunnels | `10.0.0.0 0.0.0.15` |
-| 10.1.0.0/16 | Zagreb | `10.1.0.0 0.0.255.255` |
-| 10.2.0.0/16 | Pula | `10.2.0.0 0.0.255.255` |
-| 10.3.0.0/16 | Split | `10.3.0.0 0.0.255.255` |
+| Zagreb | 172.20.0.0/21 | 2001:A::/61 |
+| Pula | 172.20.8.0/22 | 2001:B::/61 |
+| Split | 172.20.12.0/23 | 2001:C::/61 |
+| Zagreb-Pula (Tunnel) | 10.0.0.0/30 | link-local |
+| Zagreb-Split (Tunnel) | 10.0.0.4/30 | link-local |
+| Pula-Split (Tunnel) | 10.0.0.8/30 | link-local |
 
-> The 172.16.0.0/12 range is deliberately left out because the ISEP ACADEMY network uses 172.16.x.x (e.g. 172.16.208.100).
+VLSM, largest networks first. A /61 only holds eight /64s, so each site's eight LANs use all of them. The point-to-point links (RT1↔MLS and the tunnels) use **IPv6 link-local addresses only**, as SRWE asks for the inter-router connections.
 
-### 2.1 IPSec tunnels (from the assignment)
+All three sites fit in **172.20.0.0/20** (`172.20.0.0 0.0.15.255`), the summary used in the NAT and ENSA ACLs.
 
-| Location | Subnet | Prefix | Side A | Side B |
-|---|---|---|---|---|
-| Zagreb-Pula (Tunnel) | 10.0.0.0 | /30 | RT1-Zg Tunnel0 10.0.0.1 | RT1-Pl Tunnel0 10.0.0.2 |
-| Zagreb-Split (Tunnel) | 10.0.0.4 | /30 | RT1-Zg Tunnel1 10.0.0.5 | RT1-St Tunnel0 10.0.0.6 |
-| Pula-Split (Tunnel) | 10.0.0.8 | /30 | RT1-Pl Tunnel1 10.0.0.9 | RT1-St Tunnel1 10.0.0.10 |
+### 2.2 Zagreb – HQ (172.20.0.0/21 · 2001:A::/61)
 
-### 2.2 Zagreb – HQ (10.1.0.0/16)
+HSRP (IPv4): `.1` of each subnet = virtual IP, `.2` = MLS1-Zg, `.3` = MLS2-Zg. IPv6: `::2` = MLS1-Zg, `::3` = MLS2-Zg (no HSRP for IPv6, hosts learn both routers via RA).
 
-Gateways use **HSRP**: `.1` = virtual IP, `.2` = MLS1-Zg (active), `.3` = MLS2-Zg. DHCP is provided by the DHCP-Server (10.1.10.20) through `ip helper-address`.
+| VLAN | Network | IPv4 subnet | Mask | VIP (gateway) | MLS1 / MLS2 | IPv6 /64 |
+|---|---|---|---|---|---|---|
+| 5 | APs | 172.20.7.64/27 | 255.255.255.224 | 172.20.7.65 | 172.20.7.66 / 172.20.7.67 | 2001:A:0:7::/64 |
+| 6 | MANAGEMENT | 172.20.7.0/27 | 255.255.255.224 | 172.20.7.1 | 172.20.7.2 / 172.20.7.3 | 2001:A:0:5::/64 |
+| 10 | SERVERS | 172.20.7.32/27 | 255.255.255.224 | 172.20.7.33 | 172.20.7.34 / 172.20.7.35 | 2001:A:0:6::/64 |
+| 20 | ADMINISTRATION | 172.20.4.0/24 | 255.255.255.0 | 172.20.4.1 | 172.20.4.2 / 172.20.4.3 | 2001:A:0:2::/64 |
+| 30 | STAFF | 172.20.5.0/24 | 255.255.255.0 | 172.20.5.1 | 172.20.5.2 / 172.20.5.3 | 2001:A:0:3::/64 |
+| 40 | VOIP | 172.20.0.0/23 | 255.255.254.0 | 172.20.0.1 | 172.20.0.2 / 172.20.0.3 | 2001:A:0:0::/64 |
+| 50 | WIRELESS | 172.20.2.0/23 | 255.255.254.0 | 172.20.2.1 | 172.20.2.2 / 172.20.2.3 | 2001:A:0:1::/64 |
+| 60 | GUESTS | 172.20.6.0/24 | 255.255.255.0 | 172.20.6.1 | 172.20.6.2 / 172.20.6.3 | 2001:A:0:4::/64 |
+| – | RT1-Zg ↔ MLS1-Zg | 172.20.7.96/30 | 255.255.255.252 | – | RT1 .97 / MLS1 .98 | link-local |
+| – | RT1-Zg ↔ MLS2-Zg | 172.20.7.100/30 | 255.255.255.252 | – | RT1 .101 / MLS2 .102 | link-local |
+| – | Free space | 172.20.7.104 – 172.20.7.255 | – | – | – | – |
 
-| VLAN | Name | Network | Gateway (VIP) | MLS1 / MLS2 | DHCP pool |
-|---|---|---|---|---|---|
-| 5 | AP | 10.1.5.0/24 | 10.1.5.1 | .2 / .3 | .11 – .254 |
-| 10 | SERVERS | 10.1.10.0/24 | 10.1.10.1 | .2 / .3 | static |
-| 20 | ADMIN | 10.1.20.0/24 | 10.1.20.1 | .2 / .3 | .11 – .254 |
-| 30 | STAFF | 10.1.30.0/24 | 10.1.30.1 | .2 / .3 | .11 – .254 |
-| 40 | VOIP | 10.1.40.0/24 | 10.1.40.1 | .2 / .3 | .11 – .254 |
-| 50 | WIRELESS | 10.1.50.0/24 | 10.1.50.1 | .2 / .3 | .11 – .254 |
-| 60 | GUEST | 10.1.60.0/24 | 10.1.60.1 | .2 / .3 | .11 – .254 |
-| 99 | MGMT | 10.1.99.0/24 | 10.1.99.1 | .2 / .3 | static |
-| 888 | NATIVE | – (no IP, native VLAN of the trunks) | – | – | – |
-| 999 | PARKING | – (no IP, unused ports) | – | – | – |
-| – | RT1-Zg ↔ MLS1-Zg | 10.1.255.0/30 | – | RT1 .1 / MLS1 .2 | – |
-| – | RT1-Zg ↔ MLS2-Zg | 10.1.255.4/30 | – | RT1 .5 / MLS2 .6 | – |
+| Users per network (SRWE) | Prefix chosen | Usable hosts |
+|---|---|---|
+| VoIP 500, Wireless-Zg 500 | /23 | 510 |
+| Administration 250, Staff 250, Guests-Zg 250 | /24 | 254 |
+| Management 30, Servers 30, APs 30 | /27 | 30 |
 
-### 2.3 Pula – BR (10.2.0.0/16)
+### 2.3 Pula – BR (172.20.8.0/22 · 2001:B::/61)
 
-Gateway = RT1-Pl subinterface (`.1`). DHCP is served by RT1-Pl itself.
+| Network | Interface | IPv4 subnet | Mask | Gateway (RT1-Pl) | IPv6 /64 (gateway `::1`) | Note |
+|---|---|---|---|---|---|---|
+| Engineering - 250 users | Lo0 | 172.20.8.0/24 | 255.255.255.0 | 172.20.8.1 | 2001:B:0:0::/64 |  |
+| WIRELESS | Gig0/1.50 (VLAN 50) | 172.20.9.0/24 | 255.255.255.0 | 172.20.9.1 | 2001:B:0:1::/64 |  |
+| Communication - 100 users | Lo2 | 172.20.10.0/25 | 255.255.255.128 | 172.20.10.1 | 2001:B:0:2::/64 |  |
+| STAFF | Gig0/1.30 (VLAN 30) | 172.20.10.128/25 | 255.255.255.128 | 172.20.10.129 | 2001:B:0:3::/64 |  |
+| GUESTS | Gig0/1.60 (VLAN 60) | 172.20.11.0/26 | 255.255.255.192 | 172.20.11.1 | 2001:B:0:4::/64 |  |
+| Design - 25 users → **VOIP (VLAN 40)** | Lo1 → Gig0/1.40 | 172.20.11.64/26 | 255.255.255.192 | 172.20.11.65 | 2001:B:0:5::/64 | ENSA Part 3 Step 3 |
+| APs | Gig0/1.5 (VLAN 5) | 172.20.11.128/29 | 255.255.255.248 | 172.20.11.129 | 2001:B:0:6::/64 |  |
+| MANAGEMENT | Gig0/1.6 (VLAN 6) | 172.20.11.136/29 | 255.255.255.248 | 172.20.11.137 | 2001:B:0:7::/64 |  |
+| Free space | – | 172.20.11.144 – 172.20.11.255 | – | – | – | |
 
-| Network | Int. | Subnet | Gateway | Notes |
-|---|---|---|---|---|
-| Engineering (250 users) | Lo0 | 10.2.100.0/24 | 10.2.100.1 | 254 hosts ≥ 250 |
-| ~~Design~~ → VOIP | Gig0/1.40 | 10.2.40.0/24 | 10.2.40.1 | new VLAN 40 (Step 3) |
-| Communication (100 users) | Lo2 | 10.2.102.0/25 | 10.2.102.1 | 126 hosts ≥ 100 |
-| AP | Gig0/1.5 | 10.2.5.0/24 | 10.2.5.1 | |
-| STAFF | Gig0/1.30 | 10.2.30.0/24 | 10.2.30.1 | |
-| WIRELESS | Gig0/1.50 | 10.2.50.0/24 | 10.2.50.1 | |
-| GUEST | Gig0/1.60 | 10.2.60.0/24 | 10.2.60.1 | |
-| MGMT | Gig0/1.99 | 10.2.99.0/24 | 10.2.99.1 | |
+> Design is 25 users in the SRWE worksheet and 50 in the drawing, so it gets a /26 (62 hosts), which covers both.
 
-### 2.4 Split – BR (10.3.0.0/16)
+### 2.4 Split – BR (172.20.12.0/23 · 2001:C::/61)
 
-| Network | Int. | Subnet | Gateway | Notes |
-|---|---|---|---|---|
-| Multimedia (50 users) | Lo0 | 10.3.100.0/26 | 10.3.100.1 | 62 hosts ≥ 50 |
-| ~~Design~~ → VOIP | Gig0/1.40 | 10.3.40.0/24 | 10.3.40.1 | new VLAN 40 (Step 3) |
-| Communication (100 users) | Lo2 | 10.3.102.0/25 | 10.3.102.1 | 126 hosts ≥ 100 |
-| AP | Gig0/1.5 | 10.3.5.0/24 | 10.3.5.1 | |
-| STAFF | Gig0/1.30 | 10.3.30.0/24 | 10.3.30.1 | |
-| WIRELESS | Gig0/1.50 | 10.3.50.0/24 | 10.3.50.1 | |
-| GUEST | Gig0/1.60 | 10.3.60.0/24 | 10.3.60.1 | |
-| MGMT | Gig0/1.99 | 10.3.99.0/24 | 10.3.99.1 | |
+| Network | Interface | IPv4 subnet | Mask | Gateway (RT1-St) | IPv6 /64 (gateway `::1`) | Note |
+|---|---|---|---|---|---|---|
+| STAFF | Gig0/1.30 (VLAN 30) | 172.20.12.0/25 | 255.255.255.128 | 172.20.12.1 | 2001:C:0:0::/64 |  |
+| WIRELESS | Gig0/1.50 (VLAN 50) | 172.20.12.128/25 | 255.255.255.128 | 172.20.12.129 | 2001:C:0:1::/64 |  |
+| Multimedia - 50 users | Lo0 | 172.20.13.0/26 | 255.255.255.192 | 172.20.13.1 | 2001:C:0:2::/64 |  |
+| Design - 50 users → **VOIP (VLAN 40)** | Lo1 → Gig0/1.40 | 172.20.13.64/26 | 255.255.255.192 | 172.20.13.65 | 2001:C:0:3::/64 | ENSA Part 3 Step 3 |
+| Communication - 50 users | Lo2 | 172.20.13.128/26 | 255.255.255.192 | 172.20.13.129 | 2001:C:0:4::/64 |  |
+| GUESTS | Gig0/1.60 (VLAN 60) | 172.20.13.192/27 | 255.255.255.224 | 172.20.13.193 | 2001:C:0:5::/64 |  |
+| APs | Gig0/1.5 (VLAN 5) | 172.20.13.224/29 | 255.255.255.248 | 172.20.13.225 | 2001:C:0:6::/64 |  |
+| MANAGEMENT | Gig0/1.6 (VLAN 6) | 172.20.13.232/29 | 255.255.255.248 | 172.20.13.233 | 2001:C:0:7::/64 |  |
+| Free space | – | 172.20.13.240 – 172.20.13.255 | – | – | – | |
 
-### 2.5 Interface table (Part 3 – Step 2)
+> Split's /23 (512 addresses) is tight: Guests-St (30 users) gets a /27 (30 hosts) because a /26 would not fit.
 
-| Device | Interface | IP address | Prefix | Description | Gateway |
-|---|---|---|---|---|---|
-| RT1-Zg | Gig0/2 | DHCP from ISEP ACADEMY | – | Internet Connection | N/A |
-| RT1-Zg | Gig0/0 | 10.1.255.1 | /30 | Link to MLS1-Zg | N/A |
-| RT1-Zg | Gig0/1 | 10.1.255.5 | /30 | Link to MLS2-Zg | N/A |
-| RT1-Zg | Tunnel0 | 10.0.0.1 | /30 | VPN Zagreb-Pula | N/A |
-| RT1-Zg | Tunnel1 | 10.0.0.5 | /30 | VPN Zagreb-Split | N/A |
-| MLS1-Zg | Gig0/1 | 10.1.255.2 | /30 | Link to RT1-Zg | N/A |
-| MLS1-Zg | VLAN 99 | 10.1.99.2 | /24 | Management | N/A |
-| MLS2-Zg | Gig0/1 | 10.1.255.6 | /30 | Link to RT1-Zg | N/A |
-| MLS2-Zg | VLAN 99 | 10.1.99.3 | /24 | Management | N/A |
-| SW1-Zg | VLAN 99 | 10.1.99.11 | /24 | Management | 10.1.99.1 |
-| SW2-Zg | VLAN 99 | 10.1.99.12 | /24 | Management | 10.1.99.1 |
-| WLC | Management (VLAN 5) | 10.1.5.10 | /24 | WLC Management | 10.1.5.1 |
-| Server 1 | NIC | 10.1.10.10 | /24 | Syslog / SNMP / LibreNMS | 10.1.10.1 |
-| DHCP-Server | Gig0/0 | 10.1.10.20 | /24 | DHCP / CUCME / HTTP | 10.1.10.1 |
-| RT1-Pl | Gig0/2 | DHCP from ISEP ACADEMY | – | Internet Connection | N/A |
-| RT1-Pl | Tunnel0 | 10.0.0.2 | /30 | VPN Pula-Zagreb | N/A |
-| RT1-Pl | Tunnel1 | 10.0.0.9 | /30 | VPN Pula-Split | N/A |
-| SW1-Pl | VLAN 99 | 10.2.99.11 | /24 | Management | 10.2.99.1 |
-| RT1-St | Gig0/2 | DHCP from ISEP ACADEMY | – | Internet Connection | N/A |
-| RT1-St | Tunnel0 | 10.0.0.6 | /30 | VPN Split-Zagreb | N/A |
-| RT1-St | Tunnel1 | 10.0.0.10 | /30 | VPN Split-Pula | N/A |
-| SW1-St | VLAN 99 | 10.3.99.11 | /24 | Management | 10.3.99.1 |
+### 2.5 Interface table (ENSA Part 3 – Step 2)
+
+| Device | Interface | IPv4 address | Prefix | IPv6 address | Description | Gateway |
+|---|---|---|---|---|---|---|
+| RT1-Zg | Gig0/2 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| RT1-Zg | Gig0/0 | 172.20.7.97 | /30 | FE80::1 | Link to MLS1-Zg | N/A |
+| RT1-Zg | Gig0/1 | 172.20.7.101 | /30 | FE80::1 | Link to MLS2-Zg | N/A |
+| RT1-Zg | Tunnel0 | 10.0.0.1 | /30 | FE80::1 | VPN Zagreb-Pula | N/A |
+| RT1-Zg | Tunnel1 | 10.0.0.5 | /30 | FE80::1 | VPN Zagreb-Split | N/A |
+| MLS1-Zg | Gig0/1 | 172.20.7.98 | /30 | FE80::2 | Link to RT1-Zg | N/A |
+| MLS1-Zg | VLAN 5/6/10/20/30/40/50/60 | `.2` of each subnet | – | `::2` + FE80::2 | SVIs | N/A |
+| MLS2-Zg | Gig0/1 | 172.20.7.102 | /30 | FE80::3 | Link to RT1-Zg | N/A |
+| MLS2-Zg | VLAN 5/6/10/20/30/40/50/60 | `.3` of each subnet | – | `::3` + FE80::3 | SVIs | N/A |
+| SW1-Zg | VLAN 6 | 172.20.7.11 | /27 | 2001:A:0:5::11 | Management | 172.20.7.1 |
+| SW2-Zg | VLAN 6 | 172.20.7.12 | /27 | 2001:A:0:5::12 | Management | 172.20.7.1 |
+| WLC1-Zg | management (untagged, VLAN 6) | 172.20.7.10 | /27 | – | WLC Management | 172.20.7.1 |
+| WLC1-Zg | wireless-zg (VLAN 50) | 172.20.2.10 | /23 | – | Wireless Zagreb | 172.20.2.1 |
+| WLC1-Zg | guests-zg (VLAN 60) | 172.20.6.10 | /24 | – | Guests Zagreb | 172.20.6.1 |
+| AP1-Zg | Fa1 | 172.20.7.70 | /27 | – | AP Zagreb | 172.20.7.65 |
+| DHCP-SRV | Gig0/0 | 172.20.7.40 | /27 | 2001:A:0:6::40 | DHCP / CUCME / HTTP | 172.20.7.33 |
+| Server 1 (LibreNMS) | NIC | 172.20.7.50 | /27 | 2001:A:0:6::50 | Syslog / SNMP | 172.20.7.33 |
+| RT1-Pl | Gig0/2 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| RT1-Pl | Tunnel0 | 10.0.0.2 | /30 | FE80::20 | VPN Pula-Zagreb | N/A |
+| RT1-Pl | Tunnel1 | 10.0.0.9 | /30 | FE80::20 | VPN Pula-Split | N/A |
+| SW1-Pl | VLAN 6 | 172.20.11.138 | /29 | 2001:B:0:7::2 | Management | 172.20.11.137 |
+| AP1-Pl | Fa1 | 172.20.11.130 | /29 | – | AP Pula | 172.20.11.129 |
+| RT1-St | Gig0/2 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| RT1-St | Tunnel0 | 10.0.0.6 | /30 | FE80::30 | VPN Split-Zagreb | N/A |
+| RT1-St | Tunnel1 | 10.0.0.10 | /30 | FE80::30 | VPN Split-Pula | N/A |
+| SW1-St | VLAN 6 | 172.20.13.234 | /29 | 2001:C:0:7::2 | Management | 172.20.13.233 |
+| AP1-St | Fa1 | 172.20.13.226 | /29 | – | AP Split | 172.20.13.225 |
+
+Link-local addresses (SRWE Part 6d): RT1-Zg FE80::1 · MLS1-Zg FE80::2 · MLS2-Zg FE80::3 · DHCP-SRV FE80::4 · SW1-Zg FE80::11 · SW2-Zg FE80::12 · RT1-Pl FE80::20 · SW1-Pl FE80::21 · RT1-St FE80::30 · SW1-St FE80::31.
 
 ### 2.6 End devices
 
 | Device | Site | VLAN | Port | IP configuration |
 |---|---|---|---|---|
-| Server 1 (PC + LibreNMS VM) | Zagreb | 10 | SW1-Zg Fa0/1 | static: PC 10.1.10.11/24, VM **10.1.10.10/24**, gw 10.1.10.1, DNS 8.8.8.8 |
-| DHCP-Server (router) | Zagreb | 10 | SW1-Zg Fa0/2 | static: 10.1.10.20/24, gw 10.1.10.1 |
-| PCA | Zagreb | 20 ADMIN | via phone 1001 → SW1-Zg Fa0/10 | DHCP (10.1.20.11+) |
-| PCB | Zagreb | 30 STAFF | via phone 1002 → SW2-Zg Fa0/20 | DHCP (10.1.30.11+) |
-| PCC | Pula | 30 STAFF | SW1-Pl Fa0/1 | DHCP (10.2.30.11+) |
-| PCD | Split | 30 STAFF | SW1-St Fa0/1 | DHCP (10.3.30.11+) |
-| Laptops | all | 50 WIRELESS / 60 GUEST | SSID `WIRELESS` / `GUEST` | DHCP |
-| APs | all | 5 AP | Fa0/21 | DHCP (+ option 43 → WLC 10.1.5.10) |
-| WLC | Zagreb | 5 (mgmt) | SW2-Zg Fa0/23 | static: 10.1.5.10/24, gw 10.1.5.1 |
+| Server 1 (PC + LibreNMS VM) | Zagreb | 10 SERVERS | SW1-Zg Fa0/1 | static: VM **172.20.7.50/27**, PC 172.20.7.51/27, gw 172.20.7.33 · IPv6 2001:A:0:6::50/64 |
+| DHCP-SRV (router) | Zagreb | 10 SERVERS | SW1-Zg Fa0/2 | static: 172.20.7.40/27, gw 172.20.7.33 · 2001:A:0:6::40/64 |
+| PCA | Zagreb | 20 ADMINISTRATION | via phone 1001 → SW1-Zg Fa0/10 | DHCPv4 + DHCPv6 |
+| PCB | Zagreb | 30 STAFF | via phone 1002 → SW2-Zg Fa0/20 | DHCPv4 + DHCPv6 |
+| PCC | Pula | 30 STAFF | SW1-Pl Fa0/2 | DHCPv4 + DHCPv6 |
+| PCD | Split | 30 STAFF | SW1-St Fa0/2 | DHCPv4 + DHCPv6 |
+| Laptops | all | 50 WIRELESS / 60 GUESTS | SSIDs WIRELESS-xx / GUESTS-xx (PSK `ciscocisco`) | DHCP from the local site (FlexConnect) |
+| APs | all | 5 APs | Fa0/21 | static via `capwap ap ip address` (table 2.5) |
 
-Wi-Fi keys: `WIRELESS` → `Cr0at1a2026` · `GUEST` → `Gu3st2026`.
-
-On Windows, a PC can be renewed with `ipconfig /release` + `ipconfig /renew` and checked with `ipconfig /all`.
+On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfig /all`.
 
 ### 2.7 IP phones
 
-| Site | Phone | Extension | Port | CUCME (option 150) |
-|---|---|---|---|---|
-| Zagreb | PCA | 1001 | SW1-Zg Fa0/10 | 10.1.10.20 (DHCP-Server) |
-| Zagreb | PCB | 1002 | SW2-Zg Fa0/20 | 10.1.10.20 (DHCP-Server) |
-| Pula | – | 2001 | SW1-Pl Fa0/16 | 10.2.40.1 (RT1-Pl) |
-| Split | – | 3001 | SW1-St Fa0/16 | 10.3.40.1 (RT1-St) |
+| Site | Phone | Extension | Port | Voice network | CUCME (option 150) |
+|---|---|---|---|---|---|
+| Zagreb | with PCA | 1001 | SW1-Zg Fa0/10 | 172.20.0.0/23 | 172.20.7.40 (DHCP-SRV) |
+| Zagreb | with PCB | 1002 | SW2-Zg Fa0/20 | 172.20.0.0/23 | 172.20.7.40 (DHCP-SRV) |
+| Pula | – | 2001 | SW1-Pl Fa0/16 | 172.20.11.64/26 | 172.20.11.65 (RT1-Pl) |
+| Split | – | 3001 | SW1-St Fa0/16 | 172.20.13.64/26 | 172.20.13.65 (RT1-St) |
 
 ---
 
@@ -168,32 +178,50 @@ On Windows, a PC can be renewed with `ipconfig /release` + `ipconfig /renew` and
 
 | Item | Value |
 |---|---|
+| Domain | `isepacademy.ccna.itn.com` |
+| Local user | `cisco` / `classclass` · enable secret `classclass` · console password `classclass` |
+| Password policy | `security passwords min-length 10` + `service password-encryption` |
+| VTY | SSH only, user `cisco`, `exec-timeout 0 30`, `login block-for 300 attempts 3 within 120` |
+| WLC | `cisco` / `Cisco12345` · SSIDs PSK `ciscocisco` |
+| VLANs | 5 APs · 6 MANAGEMENT · 7 NATIVE · 10 SERVERS · 20 ADMINISTRATION · 30 STAFF · 40 VOIP · 50 WIRELESS · 60 GUESTS · 99 BLACKHOLE |
+| EtherChannel | Po1, MLS1/MLS2 Gig0/2-3, **static** (`mode on`) |
+| HSRP / STP root | MLS1: active/primary root for 5, 6, 10, 20, 30 · MLS2: active/primary root for 40, 50, 60 · Rapid PVST+ |
 | ISAKMP policy | **100** · AES 128 · SHA · pre-share · DH group 5 |
-| Key Zagreb–Pula | `z4gr3bPvl4` |
-| Key Zagreb–Split | `z4gr3b$pl1t` |
-| Key Pula–Split | `Pvl4$pl1t` |
-| Transform set | **TSET** · ESP · AES 128 · SHA |
-| Crypto map | **CROATIA** (seq 10 and 20 on each router) |
-| OSPF | process **100**, area 0, `network <interface-IP> 0.0.0.0` |
+| Keys | Zagreb–Pula `z4gr3bPvl4` · Zagreb–Split `z4gr3b$pl1t` · Pula–Split `Pvl4$pl1t` |
+| Transform set / crypto map | **TSET** (ESP AES 128 SHA) · **CROATIA** (seq 10 and 20) |
+| OSPF | IPv4 process **100**, area 0, `network <interface-IP> 0.0.0.0` · IPv6: OSPFv3 process 100, area 0 |
 | Router-IDs | RT1-Zg 1.1.1.1 · RT1-Pl 2.2.2.2 · RT1-St 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
-| NAT | standard ACL `NAT-INSIDE` + PAT (overload) on Gig0/2 |
-| Port forwarding (RT1-Zg) | TCP 80, 443, 22 → 10.1.10.20 |
-| NTP | RT1-Zg ← `pt.pool.ntp.org`; all other devices ← RT1-Zg |
-| SNMP | v2c, community `cisco` RO, only from 10.1.10.10 |
-| Syslog | 10.1.10.10, trap informational |
-| SSH | only from ADMIN (10.1.20.0/24) and STAFF (10.1.30, 10.2.30, 10.3.30) |
-| DNS | 8.8.8.8 |
-| Local user | `admin` / `cisco` (enable secret `class`). Change if the instructor defines other credentials |
+| NAT | standard ACL `NAT-INSIDE` (172.20.0.0/20 + tunnels) + PAT on Gig0/2 · RT1-Zg: TCP 80/443/22 → 172.20.7.40 |
+| NTP | RT1-Zg ← `pt.pool.ntp.org`; everything else ← RT1-Zg (table below) |
+| SNMP / Syslog | v2c community `cisco` RO only from 172.20.7.50 · syslog 172.20.7.50, trap informational |
+| SSH allowed from | ADMINISTRATION 172.20.4.0/24 · STAFF 172.20.5.0/24, 172.20.10.128/25, 172.20.12.0/25 |
+| DNS | 8.8.8.8 · 2001:4860:4860::8888 |
 
 ### NTP server for each device
 
 | Devices | `ntp server` |
 |---|---|
 | RT1-Zg | `pt.pool.ntp.org` (see Zagreb) |
-| MLS1-Zg, SW1-Zg, DHCP-Server | 10.1.255.1 |
-| MLS2-Zg, SW2-Zg, WLC | 10.1.255.5 |
+| MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, WLC1-Zg | 172.20.7.97 |
 | RT1-Pl, SW1-Pl | 10.0.0.1 |
 | RT1-St, SW1-St | 10.0.0.5 |
+
+### Management addresses (`ip host` table)
+
+| Host | IP |
+|---|---|
+| RT1-Zg | 172.20.7.97 |
+| MLS1-Zg | 172.20.7.2 |
+| MLS2-Zg | 172.20.7.3 |
+| SW1-Zg | 172.20.7.11 |
+| SW2-Zg | 172.20.7.12 |
+| WLC1-Zg | 172.20.7.10 |
+| DHCP-SRV | 172.20.7.40 |
+| SERVER1 | 172.20.7.50 |
+| RT1-Pl | 10.0.0.2 |
+| SW1-Pl | 172.20.11.138 |
+| RT1-St | 10.0.0.6 |
+| SW1-St | 172.20.13.234 |
 
 ---
 
@@ -207,8 +235,8 @@ On Windows, a PC can be renewed with `ipconfig /release` + `ipconfig /renew` and
 | Delete the vlan.dat file on the Switches | `delete flash:vlan.dat` |
 | Reload the Switches | `reload` |
 | Verify the Switches SDM Template | `show sdm prefer` |
-| Clear the WLC Config | `clear config` + `reset system` |
-| Clear the APs Config | `clear capwap private-config` + `reload` (or hold the MODE button at boot) |
+| Clear the WLC Config | reboot, press `Esc` at boot → option **5. Clear Configuration** (or `clear config` + `reset system`) |
+| Clear the APs Config | hold the **MODE** button for 30 s while powering on (or `clear capwap private-config` + `reload`) |
 
 ```
 enable
@@ -219,136 +247,184 @@ reload
 show sdm prefer
 ```
 
+SDM template for IPv6 (SRWE Part 2), then reload again:
+```
+! 2960 (SW1-Zg, SW2-Zg, SW1-Pl, SW1-St)
+configure terminal
+sdm prefer dual-ipv4-and-ipv6 default
+end
+reload
+! 3560 (MLS1-Zg, MLS2-Zg)
+configure terminal
+sdm prefer dual-ipv4-and-ipv6 routing
+end
+reload
+```
+
 > On the APs, `clear capwap private-config` usually requires `debug capwap console cli` first (default password: `Cisco`).
 
-## 5. Part 2 – Base configuration
+## 5. Part 2 – Reload Configurations From the Previous Deployment (SRWE)
 
-Since the addressing is new, instead of reloading the SRWE configs use the **"Part 2 – Base configuration"** section of each site.
+Each site file has a **"Part 2 – SRWE base"** section with the full SRWE configuration (Parts 3 to 12) for that site's devices, already using the addressing above:
+
+| SRWE part | Where |
+|---|---|
+| 3 – Initial configuration | section 6 of this README (common to all devices) |
+| 4 – EtherChannel | Zagreb → MLS |
+| 5 – VLANs, trunks, access ports | each switch |
+| 6 – IPv4 / IPv6 interfaces | each router, MLS and switch |
+| 7 – STP | Zagreb → MLS |
+| 8 – DHCPv4 / DHCPv6 | Zagreb → DHCP-SRV and MLS (relay) · Pula/Split → RT1 |
+| 9 – HSRP | Zagreb → MLS |
+| 10 – Security | each switch (policy in section 7) |
+| 11 – Static routes | **not configured**: ENSA Part 5 replaces them with OSPF. If the old SRWE config was loaded, remove them as shown in Part 5 of each site |
+| 12 – WLC / APs | Zagreb → WLC1-Zg and AP1-Zg · Pula/Split → AP |
+
+The SRWE inter-site links (Gig0/2.102 / .103 / .203 through SW0) are not created either, because ENSA Part 3 replaces them with the DHCP Internet connection and the tunnels.
 
 ---
 
-## 6. Base + commands common to ALL IOS devices
+## 6. Common configuration for ALL IOS devices (SRWE Part 3 + ENSA Parts 8, 9, 10c/d)
 
-Apply on RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-Server, RT1-Pl, SW1-Pl, RT1-St and SW1-St.
+Apply on RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, RT1-Pl, SW1-Pl, RT1-St and SW1-St.
 Only change the `hostname` and the `ntp server` (table in section 3).
 
 ```
 enable
 configure terminal
-hostname <DEVICE-NAME>
+! ---------- SRWE Part 3 – Initial configuration ----------
 no ip domain-lookup
-ip domain-name croatia.local
-enable secret class
+hostname <DEVICE-NAME>
+ip domain-name isepacademy.ccna.itn.com
+security passwords min-length 10
 service password-encryption
-username admin privilege 15 secret cisco
-banner motd #Authorized personnel only#
+enable secret classclass
+username cisco privilege 15 secret classclass
+banner motd #WARNING: Authorized access only. All activity is monitored and logged.#
 line console 0
+ password classclass
+ login
  logging synchronous
- exec-timeout 10 0
- login local
 exit
 crypto key generate rsa general-keys modulus 1024
 ip ssh version 2
-ip ssh time-out 60
-ip ssh authentication-retries 3
-login block-for 120 attempts 3 within 60
+login block-for 300 attempts 3 within 120
+line vty 0 15
+ login local
+ transport input ssh
+ exec-timeout 0 30
+exit
 !
-! ---------- Time zone (Annex 2) ----------
+! ---------- Host table ----------
+ip host RT1-Zg 172.20.7.97
+ip host MLS1-Zg 172.20.7.2
+ip host MLS2-Zg 172.20.7.3
+ip host SW1-Zg 172.20.7.11
+ip host SW2-Zg 172.20.7.12
+ip host WLC1-Zg 172.20.7.10
+ip host DHCP-SRV 172.20.7.40
+ip host SERVER1 172.20.7.50
+ip host RT1-Pl 10.0.0.2
+ip host SW1-Pl 172.20.11.138
+ip host RT1-St 10.0.0.6
+ip host SW1-St 172.20.13.234
+!
+! ---------- Time zone (ENSA Annex 2) ----------
 clock timezone WET 0 0
 clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 service timestamps log datetime msec localtime show-timezone
 service timestamps debug datetime msec localtime show-timezone
 !
-! ---------- Part 8 – NTP (see table) ----------
-ntp server 10.1.255.1
+! ---------- ENSA Part 8 – NTP (see table) ----------
+ntp server 172.20.7.97
 !
-! ---------- Part 9 – SNMP v2c RO, only from Server 1 (Part 10c) ----------
+! ---------- ENSA Part 9 – SNMP v2c RO, only from Server 1 (Part 10c) ----------
 ip access-list standard SNMP-SRV1
- permit host 10.1.10.10
+ permit host 172.20.7.50
  deny any log
 exit
 snmp-server community cisco RO SNMP-SRV1
 snmp-server location Croatia
-snmp-server contact admin@croatia.local
+snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server enable traps
-snmp-server host 10.1.10.10 version 2c cisco
+snmp-server host 172.20.7.50 version 2c cisco
 !
-! ---------- Part 9 – Syslog ----------
-logging host 10.1.10.10
+! ---------- ENSA Part 9 – Syslog ----------
+logging host 172.20.7.50
 logging trap informational
 logging on
 !
-! ---------- Part 10d – SSH only from ADMIN and STAFF ----------
+! ---------- ENSA Part 10d – SSH only from ADMINISTRATION and STAFF ----------
 ip access-list standard SSH-ADMIN-STAFF
- remark ADMIN Zagreb
- permit 10.1.20.0 0.0.0.255
- remark STAFF Zagreb / Pula / Split
- permit 10.1.30.0 0.0.0.255
- permit 10.2.30.0 0.0.0.255
- permit 10.3.30.0 0.0.0.255
+ remark ADMINISTRATION Zagreb
+ permit 172.20.4.0 0.0.0.255
+ remark STAFF Zagreb
+ permit 172.20.5.0 0.0.0.255
+ remark STAFF Pula
+ permit 172.20.10.128 0.0.0.127
+ remark STAFF Split
+ permit 172.20.12.0 0.0.0.127
  deny any log
 exit
 line vty 0 15
- transport input ssh
- login local
- exec-timeout 10 0
  access-class SSH-ADMIN-STAFF in
 exit
 end
 copy running-config startup-config
 ```
 
-> If `crypto key generate rsa general-keys modulus 1024` is not accepted, use just `crypto key generate rsa` and type 1024 when prompted.
+> - If `crypto key generate rsa general-keys modulus 1024` is not accepted, use just `crypto key generate rsa` and type 1024 when prompted.
+> - `exec-timeout 0 30` (30 seconds) is what SRWE asks for. It is very short for configuring over SSH: use the console for long blocks.
+> - The 2960s only accept `ip host` with IPv4 addresses, which is all this table uses.
 
 ### Common verification
 
 ```
+show running-config | section line
+show ip ssh
+show login
+show hosts
 show clock detail
 show ntp status
 show ntp associations
 show snmp community
 show logging
 show access-lists
-show ip ssh
 ```
 
 ---
 
-## 7. Layer 2 security policy (SRWE)
+## 7. Layer 2 security policy (SRWE Part 10)
 
-Applied on every access switch (SW1-Zg, SW2-Zg, SW1-Pl, SW1-St). The trunk part also applies to the MLS. The commands are in each site's file.
+Applied on SW1-Zg, SW2-Zg, SW1-Pl and SW1-St (trunk rules also on the MLS). The commands are in each site's file.
 
-| Feature | Configuration | Why |
-|---|---|---|
-| Native VLAN | 888 (NATIVE, no IP) on every switch-to-switch / switch-to-router trunk | prevents VLAN hopping through the default native VLAN 1 |
-| DTP | `switchport nonegotiate` on every port | ports never become trunks on their own |
-| Allowed VLANs | explicit list on every trunk | only the VLANs that are needed cross each trunk |
-| Unused ports | VLAN 999 (PARKING) + `shutdown` | nobody can just plug in |
-| Port security | `sticky`, `violation restrict`; max 2 (one device), max 3 (PC + phone, or PC + VM) | limits MACs per port, without err-disabling the port |
-| PortFast + BPDU Guard | every access port (and the AP trunk) | fast ports, and a port that receives a BPDU gets shut down |
-| DHCP snooping | VLANs 5, 20, 30, 40, 50, 60 (not 10). Trusted: uplinks, WLC port | blocks rogue DHCP servers |
-| `no ip dhcp snooping information option` | on the 2960s | otherwise the MLS relay drops requests with option 82 |
-| Dynamic ARP Inspection | same VLANs, `validate src-mac dst-mac ip`. Trusted: uplinks, WLC, FlexConnect AP | blocks ARP spoofing using the snooping table |
-| Rate limit | `ip dhcp snooping limit rate 15` on access ports | prevents DHCP starvation |
-| Internet interface (RT1) | `no cdp enable`, `no ip proxy-arp`, `no ip redirects`, `no ip unreachables` | leaks less information to the outside network |
-| Login | `login block-for 120 attempts 3 within 60`, `exec-timeout 10 0`, SSH v2 only | protects against brute force and idle sessions |
+| SRWE requirement | Configuration |
+|---|---|
+| 10a – Shut down unused ports | access VLAN 99 (BLACKHOLE) + `shutdown` |
+| 5c / 5d – Native VLAN, no DTP | native VLAN 7 on every trunk (except the AP and WLC trunks, which SRWE sets to 5 and 6) · `switchport nonegotiate` on every port |
+| 10b – Port security on VLAN 10, 20, 30 access ports | `maximum 5`, `violation shutdown`, `aging time 5`, `aging type inactivity` |
+| 10c – DHCP snooping | VLANs 10, 20, 30, 40, 50, 60 (branches: 30, 40, 50, 60) · trusted only: uplinks to MLS/router, the DHCP-SRV port and the WLC port · every other port `ip dhcp snooping limit rate 5` · `no ip dhcp snooping information option` (otherwise the relay/router drops the requests) |
+| 10d – Dynamic ARP Inspection on VLAN 10, 20, 30 | `ip arp inspection vlan 10,20,30` (branches: 30) · uplinks trusted · VLAN 10 static hosts allowed through an ARP ACL (`STATIC-HOSTS`) |
+| 10e – PortFast | every access port |
+| 10f – BPDU Guard | every access port |
+| ENSA hardening | RT1 Gig0/2: `no cdp enable`, `no ip proxy-arp`, `no ip redirects`, `no ip unreachables` |
 
-> **VLAN 10 and DAI:** VLAN 10 (servers) is left out of snooping/DAI because its devices are static and the DHCP-Server sits on an access port. In the previous project, DAI with static devices caused ping failures. If you want DAI on VLAN 10 anyway, create an ARP ACL with the IP-MAC pairs (`arp access-list STATIC` + `ip arp inspection filter STATIC vlan 10`).
+> **DAI and static hosts:** without the ARP ACL, DAI drops the ARP from DHCP-SRV and Server 1 (they have no DHCP binding). That is what caused the ping failures in the previous project. Fill in their MACs (`<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>`, `<MAC_SRV1_PC>`) before enabling DAI.
 
 ---
 
 ## 8. Part 9c – LibreNMS on Server 1
 
-1. Server 1 (PC) with IP **10.1.10.10/24**, gateway 10.1.10.1, connected to SW1-Zg in VLAN 10.
-2. Import the LibreNMS OVA image into VirtualBox (https://docs.librenms.org/Installation/Images/). Set the network adapter to **bridged** and give the VM the IP 10.1.10.10 (the physical PC then uses another VLAN 10 IP, e.g. 10.1.10.11).
-3. In the UI: **Devices → Add Device**, using each device's management IP (table 2.5), SNMP v2c and community `cisco`.
-4. Syslog: `$config['enable_syslog'] = 1;` and rsyslog/syslog-ng forwarding to LibreNMS (https://docs.librenms.org/Extensions/Syslog/).
+1. Server 1 (PC) on SW1-Zg Fa0/1, VLAN 10: PC 172.20.7.51/27, gateway 172.20.7.33.
+2. Import the LibreNMS OVA image into VirtualBox (https://docs.librenms.org/Installation/Images/). Set the network adapter to **bridged** and give the VM **172.20.7.50/27**, gateway 172.20.7.33, DNS 8.8.8.8.
+3. In the UI: **Devices → Add Device** with each management IP (section 3), SNMP v2c, community `cisco`. For the WLC use 172.20.7.10.
+4. Syslog: `$config['enable_syslog'] = 1;` and rsyslog/syslog-ng forwarding to LibreNMS (https://docs.librenms.org/Extensions/Syslog/). The devices already send to 172.20.7.50 (section 6).
 
 ---
 
 ## 9. Part 11 – Backup with Ansible (WSL)
 
-> The WSL PC must be in VLAN 20 (ADMIN) or 30 (STAFF) because of the SSH ACL.
+> The WSL PC must be in ADMINISTRATION or STAFF (SSH ACL). Because of the 30-second `exec-timeout`, the playbook must connect and finish quickly (it does).
 
 ```bash
 sudo apt update && sudo apt install -y ansible python3-paramiko
@@ -359,18 +435,18 @@ mkdir -p ~/ensa-backup && cd ~/ensa-backup
 `inventory.ini`
 ```ini
 [routers]
-RT1-Zg   ansible_host=10.1.255.1
+RT1-Zg   ansible_host=172.20.7.97
 RT1-Pl   ansible_host=10.0.0.2
 RT1-St   ansible_host=10.0.0.6
-DHCP-SRV ansible_host=10.1.10.20
+DHCP-SRV ansible_host=172.20.7.40
 
 [switches]
-MLS1-Zg ansible_host=10.1.99.2
-MLS2-Zg ansible_host=10.1.99.3
-SW1-Zg  ansible_host=10.1.99.11
-SW2-Zg  ansible_host=10.1.99.12
-SW1-Pl  ansible_host=10.2.99.11
-SW1-St  ansible_host=10.3.99.11
+MLS1-Zg ansible_host=172.20.7.2
+MLS2-Zg ansible_host=172.20.7.3
+SW1-Zg  ansible_host=172.20.7.11
+SW2-Zg  ansible_host=172.20.7.12
+SW1-Pl  ansible_host=172.20.11.138
+SW1-St  ansible_host=172.20.13.234
 
 [cisco:children]
 routers
@@ -379,11 +455,11 @@ switches
 [cisco:vars]
 ansible_connection=ansible.netcommon.network_cli
 ansible_network_os=cisco.ios.ios
-ansible_user=admin
-ansible_password=cisco
+ansible_user=cisco
+ansible_password=classclass
 ansible_become=yes
 ansible_become_method=enable
-ansible_become_password=class
+ansible_become_password=classclass
 ```
 
 `backup.yml`
@@ -415,41 +491,46 @@ Run the tests in this order: each one depends on the previous ones.
 
 | # | Part | Test | From | Command | Expected result |
 |---|---|---|---|---|---|
-| 1 | 3 | Public IP received | each RT1 | `show ip interface brief` | Gig0/2 up/up with an ISEP ACADEMY IP |
-| 2 | 4 | IKE phase 1 | each RT1 | `show crypto isakmp sa` | 2 SAs in `QM_IDLE` state |
-| 3 | 4 | IPSec phase 2 | each RT1 | `show crypto ipsec sa` | `#pkts encaps` / `#pkts decaps` increasing |
-| 4 | 4 | Tunnels | RT1-Zg | `ping 10.0.0.2` · `ping 10.0.0.6` | 100 % |
-| 5 | 5 | OSPF neighbours | RT1-Zg | `show ip ospf neighbor` | 4 neighbours (Tunnel0, Tunnel1, MLS1, MLS2) in `FULL` |
-| 6 | 5 | OSPF routes | RT1-Pl | `show ip route ospf` | 10.1.x, 10.3.x, and `O*E2 0.0.0.0/0` |
-| 7 | 5f | Full connectivity | PCC (Pula) | `ping 10.1.20.x` (PCA) · `ping 10.3.30.x` (PCD) | success |
-| 8 | 5f | Full connectivity | PCA | `tracert 10.2.30.x` | goes through MLS → RT1-Zg → 10.0.0.2 |
-| 9 | 6c | Internet | PCA, PCC, PCD | `ping 8.8.8.8` · `nslookup cisco.com` | success |
-| 10 | 6 | NAT | each RT1 | `show ip nat translations` | inside addresses translated to Gig0/2 |
-| 11 | 6e | Port forwarding | PC on the ISEP ACADEMY network | browser `http://<PUB_ZG>` · `https://<PUB_ZG>` · `ssh admin@<PUB_ZG>` | DHCP-Server login page / SSH prompt |
-| 12 | 7 | Phone registration | DHCP-Server, RT1-Pl, RT1-St | `show ephone registered` | phones `REGISTERED` |
-| 13 | 7 | Calls | phone 1001 | dial 1002, 2001, 3001 | all ring |
-| 14 | 8 | NTP | each device | `show ntp status` | `Clock is synchronized`, stratum = RT1-Zg's + 1 |
-| 15 | 9 | Syslog | any device | `conf t` → `exit`, then check LibreNMS → Syslog | `%SYS-5-CONFIG_I` message appears |
-| 16 | 9 | SNMP | Server 1 | LibreNMS → Devices | all devices `up` with data |
-| 17 | 10a | GUEST to the Internet | laptop on SSID GUEST | `ping 8.8.8.8` | success |
-| 18 | 10a | GUEST to internal | laptop on SSID GUEST | `ping 10.1.10.10` | **fails** (`show access-lists GUEST-IN` matches increasing) |
-| 19 | 10b | VoIP without Internet | DHCP-Server / RT1 | `show access-lists VOIP-IN` after phone traffic | phones work; `deny ip any any` only matches Internet-bound traffic |
-| 20 | 10c | SNMP only from Server 1 | PCA | `snmpwalk -v2c -c cisco 10.1.99.11` (or a MIB browser) | **timeout**; from Server 1 it works |
-| 21 | 10d | SSH allowed | PCA (ADMIN) / PCC (STAFF) | `ssh admin@10.1.99.11` | login prompt |
-| 22 | 10d | SSH denied | laptop on SSID WIRELESS | `ssh admin@10.1.99.11` | **refused** (`show access-lists SSH-ADMIN-STAFF` matches) |
-| 23 | L2 sec | Port security | SW1-Pl | `show port-security` | sticky MACs learned, violation count 0 |
-| 24 | L2 sec | DHCP snooping / DAI | SW1-Zg | `show ip dhcp snooping binding` · `show ip arp inspection statistics` | bindings for the PCs/phones, no drops for legitimate hosts |
-| 25 | 11 | Backup | WSL | `ansible-playbook -i inventory.ini backup.yml` | `ok=10`, one `.cfg` per device in `backups/` |
+| 1 | SRWE | EtherChannel | MLS1-Zg | `show etherchannel summary` | Po1 (SU), Gig0/2-3 (P), protocol `-` |
+| 2 | SRWE | HSRP | MLS1-Zg / MLS2-Zg | `show standby brief` | MLS1 Active for 5/6/10/20/30, MLS2 Active for 40/50/60 |
+| 3 | SRWE | STP root | MLS1-Zg | `show spanning-tree root` | MLS1 root of 5/6/10/20/30, MLS2 root of 40/50/60 |
+| 4 | SRWE | DHCPv4/v6 | PCA, PCB, PCC, PCD | `ipconfig /all` | IPv4 + IPv6 from the right pool |
+| 5 | 3 | Public IP | each RT1 | `show ip interface brief` | Gig0/2 up/up with an ISEP ACADEMY IP |
+| 6 | 4 | IKE phase 1 | each RT1 | `show crypto isakmp sa` | 2 SAs in `QM_IDLE` |
+| 7 | 4 | IPSec phase 2 | each RT1 | `show crypto ipsec sa` | `#pkts encaps` / `#pkts decaps` increasing |
+| 8 | 5 | OSPF neighbours | RT1-Zg | `show ip ospf neighbor` · `show ipv6 ospf neighbor` | 4 neighbours (Tunnel0, Tunnel1, MLS1, MLS2) in `FULL` |
+| 9 | 5 | OSPF routes | RT1-Pl | `show ip route ospf` · `show ipv6 route ospf` | Zagreb and Split networks + `O*E2 0.0.0.0/0` |
+| 10 | 5f | Full connectivity | PCC | `ping <PCA IPv4>` · `ping <PCA IPv6>` · `ping <PCD IPv4>` | success |
+| 11 | 5f | Management | PCA | `ping` each address in the `ip host` table | success |
+| 12 | 6c | Internet | PCA, PCC, PCD | `ping 8.8.8.8` · `nslookup cisco.com` | success |
+| 13 | 6 | NAT | each RT1 | `show ip nat translations` | inside 172.20.x.x translated to Gig0/2 |
+| 14 | 6e | Port forwarding | PC on the ISEP ACADEMY network | `http://<PUB_ZG>` · `https://<PUB_ZG>` · `ssh cisco@<PUB_ZG>` | DHCP-SRV login / SSH prompt |
+| 15 | 7 | Phones | DHCP-SRV, RT1-Pl, RT1-St | `show ephone registered` | phones `REGISTERED` |
+| 16 | 7 | Calls | phone 1001 | dial 1002, 2001, 3001 | all ring |
+| 17 | 8 | NTP | each device | `show ntp status` | `Clock is synchronized` |
+| 18 | 9 | Syslog | any device | `conf t` → `exit`, then LibreNMS → Syslog | `%SYS-5-CONFIG_I` appears |
+| 19 | 9 | SNMP | Server 1 | LibreNMS → Devices | every device `up` with data |
+| 20 | SRWE 12 | Wireless | laptop on WIRELESS-PL | `ipconfig` | IP from 172.20.9.0/24 (local FlexConnect switching) |
+| 21 | 10a | GUEST to Internet | laptop on GUESTS-xx | `ping 8.8.8.8` | success |
+| 22 | 10a | GUEST to internal | laptop on GUESTS-xx | `ping 172.20.7.50` | **fails** (`show access-lists GUEST-IN`) |
+| 23 | 10b | VoIP without Internet | RT1 / MLS | `show access-lists VOIP-IN` | phones work, `deny ip any any` only matches Internet-bound traffic |
+| 24 | 10c | SNMP only from Server 1 | PCA | SNMP query to 172.20.7.11 | **timeout** (works from Server 1) |
+| 25 | 10d | SSH allowed | PCA / PCC | `ssh -l cisco 172.20.7.11` | login prompt |
+| 26 | 10d | SSH denied | laptop on WIRELESS-xx | `ssh -l cisco 172.20.7.11` | **refused** |
+| 27 | L2 | Port security / DHCP snooping / DAI | SW1-Zg | `show port-security` · `show ip dhcp snooping binding` · `show ip arp inspection statistics` | no violations, bindings present, no drops for legitimate hosts |
+| 28 | 11 | Backup | WSL | `ansible-playbook -i inventory.ini backup.yml` | `ok=10`, one `.cfg` per device |
 
 ---
 
 ## 11. Notes and risks
 
-- **Router interface names.** The commands use `GigabitEthernet0/0`, `0/1` and `0/2` (Cisco 2911). On an **ISR 4221** the names are `GigabitEthernet0/0/0`, `0/0/1`… (find and replace before pasting). The 4221 only has 2 onboard GE ports, so RT1-Zg (which needs 3) is most likely a 2911. On the physical **MLS**, interfaces may be `FastEthernet0/X`.
-- **NTP.** `pt.pool.ntp.org` needs DNS and Internet from RT1-Zg. If the ISEP network blocks it, use the NTP server the instructor gives you, or `ntp master 3` on RT1-Zg as a last resort.
-- **DH group 5.** Some recent IOS XE versions show a *deprecated* warning for group 5. It still works, and it is what the assignment asks for.
-- **DHCP public IPs.** If an RT1 gets a different IP after a reload, update the `tunnel destination`, `set peer`, `crypto isakmp key … address` and the crypto ACLs on the other two routers.
-- **Part 6d vs 10d.** The SSH ACL on the DHCP-Server also blocks the forwarded SSH coming from outside. See the note in `Zagreb/README.md`.
-- **Phone firmware.** `copy http://172.16.208.100/...` only works when the router has Internet access through ISEP ACADEMY (Part 3 done).
-- **IPv6** is not included. The ENSA assignment doesn't ask for it, and adding it would mean OSPFv3, IPv6 over the tunnels and IPv6 ACLs.
-- **Not tested on real equipment.** Expect small syntax adjustments depending on the IOS version (e.g. `crypto key generate rsa`, `load 7912 …`). Check every block with the matching `show` commands before moving on.
+- **Router interface names.** The commands use `GigabitEthernet0/0`, `0/1`, `0/2` (Cisco 2911). On an **ISR 4221** they are `GigabitEthernet0/0/0`, `0/0/1`… (find and replace). On the physical **MLS** the ports may be `FastEthernet0/X`.
+- **ISEP ACADEMY addressing.** The company uses 172.20.0.0/20 (fixed by SRWE). If the ISEP network hands out addresses inside 172.20.0.0/20 on Gig0/2, routing breaks: check `show ip interface brief` after Part 3.
+- **Time zone.** Annex 2 gives `clock timezone WET 0 0` (Portugal). Croatia actually uses CET/CEST (`clock timezone CET 1 0` + `clock summer-time CEST recurring last Sun Mar 2:00 last Sun Oct 3:00`). The README follows the assignment; ask the instructor if in doubt.
+- **NTP.** `pt.pool.ntp.org` needs DNS and Internet from RT1-Zg. If it's blocked, use the instructor's NTP server or `ntp master 3` on RT1-Zg.
+- **DH group 5** may show a *deprecated* warning on recent IOS XE. It still works and is what ENSA asks for.
+- **DHCP public IPs.** If an RT1 gets a different IP after a reload, update `tunnel destination`, `set peer`, `crypto isakmp key … address` and the crypto ACLs on the other two routers.
+- **Part 6d vs 10d.** Forwarded SSH arrives from the ISEP network, so DHCP-SRV's SSH ACL also allows `<ISEP_NET>` (see `Zagreb/README.md`).
+- **Phone firmware.** The `copy http://172.16.208.100/...` only works once the router reaches ISEP ACADEMY (Part 3 done).
+- **DHCPv6 on DHCP-SRV** uses `ipv6 dhcp server automatic` to pick the pool by link-address. If the IOS version doesn't support it, keep IPv4 DHCP and use SLAAC for IPv6 (remove `ipv6 nd managed-config-flag` from the SVIs).
+- **Not tested on real equipment.** Expect small syntax adjustments depending on the IOS version. Check every block with its `show` commands before moving on.

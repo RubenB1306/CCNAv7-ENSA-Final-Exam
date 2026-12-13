@@ -1,88 +1,136 @@
 # Pula – Branch
 
-Devices: **RT1-Pl** (router + CUCME), **SW1-Pl**.
-Addressing and parameters: root [`README.md`](../README.md). Only `<PUB_xx>` (DHCP IPs of the Gig0/2 interfaces) and the phone's MAC address still need filling in.
-Common commands (time zone, NTP → `10.0.0.1`, SNMP, Syslog and SSH ACL): section 6 of the root README.
+Devices: **RT1-Pl** (router, DHCPv4/v6, CUCME), **SW1-Pl**, **AP1-Pl**.
+Addressing and parameters: root [`README.md`](../README.md). Common commands (SRWE Part 3, time zone, NTP → `10.0.0.1`, SNMP, Syslog, SSH ACL): section 6 of the root README, on every IOS device first.
 
 ---
 
 ## RT1-Pl
 
-### Part 2 – Base configuration (RT1-Pl)
+### Part 2 – SRWE base (SRWE Parts 6 and 8b)
 
-First apply the common base (root README, section 6) with `hostname RT1-Pl` and `ntp server 10.0.0.1`.
+Common base (root README, section 6) with `hostname RT1-Pl` and `ntp server 10.0.0.1`.
 
 ```
 configure terminal
+ipv6 unicast-routing
 interface GigabitEthernet0/1
- description Trunk to SW1-Pl Fa0/2
+ description Trunk to SW1-Pl Fa0/1
  no ip address
  no shutdown
 exit
+!
+! ---- SRWE Part 8b – DHCPv4 and DHCPv6 for STAFF, WIRELESS, GUESTS ----
+ip dhcp excluded-address 172.20.10.129
+ip dhcp pool STAFF
+ network 172.20.10.128 255.255.255.128
+ default-router 172.20.10.129
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ip dhcp excluded-address 172.20.9.1
+ip dhcp pool WIRELESS
+ network 172.20.9.0 255.255.255.0
+ default-router 172.20.9.1
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ip dhcp excluded-address 172.20.11.1
+ip dhcp pool GUESTS
+ network 172.20.11.0 255.255.255.192
+ default-router 172.20.11.1
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool STAFF-V6
+ address prefix 2001:B:0:3::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool WIRELESS-V6
+ address prefix 2001:B:0:1::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool GUESTS-V6
+ address prefix 2001:B:0:4::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+!
+! ---- Subinterfaces (router-on-a-stick) ----
 interface GigabitEthernet0/1.5
- description VLAN 5 - AP
+ description VLAN 5 - APs
  encapsulation dot1Q 5
- ip address 10.2.5.1 255.255.255.0
+ ip address 172.20.11.129 255.255.255.248
+ ipv6 address 2001:B:0:6::1/64
+ ipv6 address FE80::20 link-local
+interface GigabitEthernet0/1.6
+ description VLAN 6 - MANAGEMENT
+ encapsulation dot1Q 6
+ ip address 172.20.11.137 255.255.255.248
+ ipv6 address 2001:B:0:7::1/64
+ ipv6 address FE80::20 link-local
 interface GigabitEthernet0/1.30
  description VLAN 30 - STAFF
  encapsulation dot1Q 30
- ip address 10.2.30.1 255.255.255.0
+ ip address 172.20.10.129 255.255.255.128
+ ipv6 address 2001:B:0:3::1/64
+ ipv6 address FE80::20 link-local
+ ipv6 nd managed-config-flag
+ ipv6 dhcp server STAFF-V6
 interface GigabitEthernet0/1.50
  description VLAN 50 - WIRELESS
  encapsulation dot1Q 50
- ip address 10.2.50.1 255.255.255.0
+ ip address 172.20.9.1 255.255.255.0
+ ipv6 address 2001:B:0:1::1/64
+ ipv6 address FE80::20 link-local
+ ipv6 nd managed-config-flag
+ ipv6 dhcp server WIRELESS-V6
 interface GigabitEthernet0/1.60
- description VLAN 60 - GUEST
+ description VLAN 60 - GUESTS
  encapsulation dot1Q 60
- ip address 10.2.60.1 255.255.255.0
-interface GigabitEthernet0/1.99
- description VLAN 99 - MGMT
- encapsulation dot1Q 99
- ip address 10.2.99.1 255.255.255.0
+ ip address 172.20.11.1 255.255.255.192
+ ipv6 address 2001:B:0:4::1/64
+ ipv6 address FE80::20 link-local
+ ipv6 nd managed-config-flag
+ ipv6 dhcp server GUESTS-V6
 exit
 !
+! ---- Loopbacks (SRWE: Lo0, Lo1 Design, Lo2) ----
 interface Loopback0
  description Engineering - 250 users
- ip address 10.2.100.1 255.255.255.0
+ ip address 172.20.8.1 255.255.255.0
+ ipv6 address 2001:B:0:0::1/64
+ ipv6 address FE80::20 link-local
+ ip ospf network point-to-point
+ ipv6 ospf network point-to-point
+interface Loopback1
+ description Design - 25 users
+ ip address 172.20.11.65 255.255.255.192
+ ipv6 address 2001:B:0:5::1/64
+ ipv6 address FE80::20 link-local
+ ip ospf network point-to-point
+ ipv6 ospf network point-to-point
 interface Loopback2
  description Communication - 100 users
- ip address 10.2.102.1 255.255.255.128
-exit
-!
-! ---- Local DHCP ----
-ip dhcp excluded-address 10.2.5.1 10.2.5.10
-ip dhcp pool AP
- network 10.2.5.0 255.255.255.0
- default-router 10.2.5.1
- dns-server 8.8.8.8
-! option 43 = WLC IP (10.1.5.10) so the APs can find it
- option 43 hex f104.0a01.050a
-exit
-ip dhcp excluded-address 10.2.30.1 10.2.30.10
-ip dhcp pool STAFF
- network 10.2.30.0 255.255.255.0
- default-router 10.2.30.1
- dns-server 8.8.8.8
-exit
-ip dhcp excluded-address 10.2.50.1 10.2.50.10
-ip dhcp pool WIRELESS
- network 10.2.50.0 255.255.255.0
- default-router 10.2.50.1
- dns-server 8.8.8.8
-exit
-ip dhcp excluded-address 10.2.60.1 10.2.60.10
-ip dhcp pool GUEST
- network 10.2.60.0 255.255.255.0
- default-router 10.2.60.1
- dns-server 8.8.8.8
+ ip address 172.20.10.1 255.255.255.128
+ ipv6 address 2001:B:0:2::1/64
+ ipv6 address FE80::20 link-local
+ ip ospf network point-to-point
+ ipv6 ospf network point-to-point
 exit
 end
 ```
 
 ### Part 3 – Internet interface (DHCP)
 
+The SRWE inter-site subinterfaces are removed (their addresses move to the tunnels) and Gig0/2 gets its address from ISEP ACADEMY.
+
 ```
 configure terminal
+no interface GigabitEthernet0/2.102
+no interface GigabitEthernet0/2.203
 interface GigabitEthernet0/2
  description Internet Connection
  no ip address
@@ -98,11 +146,11 @@ show ip interface brief
 show dhcp lease
 ```
 
-Write down the IP received (`<PUB_PL>`). The other two routers use this IP for their tunnel and crypto map.
+Write down the IP received (`<PUB_PL>`). The other two routers use it for their tunnels and crypto maps.
 
-### Part 3 (Step 3) – New voice network: VLAN 40 VOIP
+### Part 3 (Step 3) – New voice network: Design (Lo1) → VLAN 40 VOIP
 
-In SRWE the Design network was Loopback1. It now becomes the VLAN 40 voice network (10.2.40.0/24) and Lo1 is removed.
+The Design network (172.20.11.64/26) moves from Loopback1 to the new voice subinterface.
 
 ```
 configure terminal
@@ -111,16 +159,10 @@ no interface Loopback1
 interface GigabitEthernet0/1.40
  description VLAN 40 - VOIP
  encapsulation dot1Q 40
- ip address 10.2.40.1 255.255.255.0
+ ip address 172.20.11.65 255.255.255.192
+ ipv6 address 2001:B:0:5::1/64
+ ipv6 address FE80::20 link-local
 exit
-!
-! Loopbacks are advertised in OSPF with their real mask (not /32)
-interface Loopback0
- description Engineering - 250 users
- ip ospf network point-to-point
-interface Loopback2
- description Communication - 100 users
- ip ospf network point-to-point
 end
 ```
 
@@ -165,6 +207,8 @@ exit
 interface Tunnel0
  description VPN Pula-Zagreb
  ip address 10.0.0.2 255.255.255.252
+ ipv6 address FE80::20 link-local
+ ipv6 enable
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
@@ -173,6 +217,8 @@ exit
 interface Tunnel1
  description VPN Pula-Split
  ip address 10.0.0.9 255.255.255.252
+ ipv6 address FE80::20 link-local
+ ipv6 enable
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
@@ -185,12 +231,12 @@ exit
 end
 ```
 
-### Part 5 – Routing (OSPF 100)
+### Part 5 – Routing (OSPF 100 + OSPFv3)
 
 ```
 configure terminal
-! Part 5c: make sure no old static routes are left
-do show running-config | include ip route
+! Part 5c: remove the SRWE static routes if they were loaded (repeat "no" + each line shown)
+do show running-config | include ip route|ipv6 route
 !
 ! Part 5d: default route to the gateway received via DHCP
 ip route 0.0.0.0 0.0.0.0 dhcp
@@ -202,33 +248,61 @@ router ospf 100
  no passive-interface Tunnel1
  network 10.0.0.2 0.0.0.0 area 0
  network 10.0.0.9 0.0.0.0 area 0
- network 10.2.100.1 0.0.0.0 area 0
- network 10.2.102.1 0.0.0.0 area 0
- network 10.2.5.1 0.0.0.0 area 0
- network 10.2.30.1 0.0.0.0 area 0
- network 10.2.40.1 0.0.0.0 area 0
- network 10.2.50.1 0.0.0.0 area 0
- network 10.2.60.1 0.0.0.0 area 0
- network 10.2.99.1 0.0.0.0 area 0
+ network 172.20.8.1 0.0.0.0 area 0
+ network 172.20.10.1 0.0.0.0 area 0
+ network 172.20.11.129 0.0.0.0 area 0
+ network 172.20.11.137 0.0.0.0 area 0
+ network 172.20.10.129 0.0.0.0 area 0
+ network 172.20.11.65 0.0.0.0 area 0
+ network 172.20.9.1 0.0.0.0 area 0
+ network 172.20.11.1 0.0.0.0 area 0
  default-information originate
+exit
+!
+ipv6 router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel0
+ no passive-interface Tunnel1
+exit
+interface Tunnel0
+ ipv6 ospf 100 area 0
+interface Tunnel1
+ ipv6 ospf 100 area 0
+interface Loopback0
+ ipv6 ospf 100 area 0
+interface Loopback2
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.5
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.6
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.30
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.40
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.50
+ ipv6 ospf 100 area 0
+interface GigabitEthernet0/1.60
+ ipv6 ospf 100 area 0
 exit
 end
 ```
 
-> `ip route 0.0.0.0 0.0.0.0 dhcp` points to the gateway received via DHCP. To check it: `show dhcp lease`.
+> `ip route 0.0.0.0 0.0.0.0 dhcp` points to the gateway received via DHCP (`show dhcp lease`).
 
 ### Part 6 – NAT (PAT)
 
 ```
 configure terminal
 ip access-list standard NAT-INSIDE
- permit 10.1.0.0 0.0.255.255
- permit 10.2.0.0 0.0.255.255
- permit 10.3.0.0 0.0.255.255
+ permit 172.20.0.0 0.0.15.255
  permit 10.0.0.0 0.0.0.15
 exit
 !
 interface GigabitEthernet0/1.5
+ ip nat inside
+interface GigabitEthernet0/1.6
  ip nat inside
 interface GigabitEthernet0/1.30
  ip nat inside
@@ -237,8 +311,6 @@ interface GigabitEthernet0/1.40
 interface GigabitEthernet0/1.50
  ip nat inside
 interface GigabitEthernet0/1.60
- ip nat inside
-interface GigabitEthernet0/1.99
  ip nat inside
 interface GigabitEthernet0/2
  ip nat outside
@@ -256,19 +328,19 @@ copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin fl
 configure terminal
 tftp-server flash:CP7912080004SCCP080108A.sbin
 !
-ip dhcp excluded-address 10.2.40.1 10.2.40.10
+ip dhcp excluded-address 172.20.11.65
 ip dhcp pool VOICE
- network 10.2.40.0 255.255.255.0
- default-router 10.2.40.1
+ network 172.20.11.64 255.255.255.192
+ default-router 172.20.11.65
  dns-server 8.8.8.8
- option 150 ip 10.2.40.1
+ option 150 ip 172.20.11.65
  lease 7
 exit
 !
 telephony-service
  max-ephones 64
  max-dn 128
- ip source-address 10.2.40.1 port 2000
+ ip source-address 172.20.11.65 port 2000
  system message CROATIA - PULA
  cnf-file location flash:
  load 7912 CP7912080004SCCP080108A.sbin
@@ -286,12 +358,12 @@ ephone 1
 dial-peer voice 1000 voip
  description OUTGOING CALLS ZAGREB
  destination-pattern 1...
- session-target ipv4:10.1.10.20
+ session-target ipv4:172.20.7.40
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:10.3.40.1
+ session-target ipv4:172.20.13.65
 exit
 end
 ```
@@ -301,20 +373,21 @@ end
 ```
 configure terminal
 ip access-list extended GUEST-IN
+ remark DHCP and DNS
  permit udp any any eq bootps
  permit udp any any eq domain
- deny ip any 10.1.0.0 0.0.255.255
- deny ip any 10.2.0.0 0.0.255.255
- deny ip any 10.3.0.0 0.0.255.255
+ remark Block every company network and the tunnels
+ deny ip any 172.20.0.0 0.0.15.255
  deny ip any 10.0.0.0 0.0.0.15
+ remark Everything else = Internet
  permit ip any any
 exit
 !
 ip access-list extended VOIP-IN
+ remark DHCP
  permit udp any any eq bootps
- permit ip any 10.1.0.0 0.0.255.255
- permit ip any 10.2.0.0 0.0.255.255
- permit ip any 10.3.0.0 0.0.255.255
+ remark Company networks only (CUCME, phones at the other sites)
+ permit ip any 172.20.0.0 0.0.15.255
  permit ip any 10.0.0.0 0.0.0.15
  deny ip any any log
 exit
@@ -326,15 +399,21 @@ interface GigabitEthernet0/1.40
 end
 ```
 
-> VOIP-IN still allows traffic to the router itself, because the voice gateway is inside 10.2.0.0/16. That is what lets TFTP and SCCP reach the CUCME.
+> VOIP-IN still allows traffic to the router itself, because the voice gateway is inside 172.20.0.0/20. That is what lets TFTP and SCCP reach the CUCME.
 
 ### RT1-Pl verification
 
 ```
+show ip interface brief
+show ipv6 interface brief
 show crypto isakmp sa
 show crypto ipsec sa
 show ip ospf neighbor
+show ipv6 ospf neighbor
 show ip route ospf
+show ipv6 route ospf
+show ip dhcp binding
+show ipv6 dhcp binding
 show ip nat translations
 show telephony-service
 show ephone registered
@@ -347,23 +426,24 @@ ping 10.0.0.10
 
 ## SW1-Pl
 
-### Part 2 + Step 3 – Base configuration (with VLAN 40) + Layer 2 security
+### Part 2 – SRWE base + ENSA Step 3 (VLAN 40) + Layer 2 security
 
-First apply the common base (root README, section 6) with `hostname SW1-Pl` and `ntp server 10.0.0.1`.
+Common base (root README, section 6) with `hostname SW1-Pl` and `ntp server 10.0.0.1`. The SDM template must already be `dual-ipv4-and-ipv6 default` (root README, Part 1). Security policy: root README, section 7.
 
-| Feature | Where |
-|---|---|
-| Port security (sticky, `restrict`) | Fa0/1 (max 2), Fa0/16 (max 3: phone + PC) |
-| PortFast + BPDU Guard | access ports + AP port |
-| DHCP snooping | VLANs 5, 30, 40, 50, 60. Trusted: Fa0/2 (router, which is the DHCP server) |
-| Dynamic ARP Inspection | same VLANs. Trusted: Fa0/2 and Fa0/21 (FlexConnect AP) |
-| DTP off, native VLAN 888 | trunk to RT1-Pl |
-| Unused ports | VLAN 999 + `shutdown` |
+Ports (SRWE): Fa0/1 trunk to RT1-Pl · Fa0/2-15 STAFF · Fa0/21-22 APs · everything else unused. ENSA adds the phone on Fa0/16 (next block).
 
 ```
 configure terminal
 vlan 5
- name AP
+ name APs
+vlan 6
+ name MANAGEMENT
+vlan 7
+ name NATIVE
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMINISTRATION
 vlan 30
  name STAFF
 vlan 40
@@ -371,95 +451,106 @@ vlan 40
 vlan 50
  name WIRELESS
 vlan 60
- name GUEST
+ name GUESTS
 vlan 99
- name MGMT
-vlan 888
- name NATIVE
-vlan 999
- name PARKING
+ name BLACKHOLE
 exit
 !
-! ---- DHCP snooping + DAI ----
+! ---- SRWE Part 10c – DHCP snooping (the router on Fa0/1 is the DHCP server) ----
 ip dhcp snooping
-ip dhcp snooping vlan 5,30,40,50,60
+ip dhcp snooping vlan 30,40,50,60
 no ip dhcp snooping information option
-ip arp inspection vlan 5,30,40,50,60
+!
+! ---- SRWE Part 10d – Dynamic ARP Inspection (STAFF) ----
+ip arp inspection vlan 30
 ip arp inspection validate src-mac dst-mac ip
 !
-! ---- Trunk to RT1-Pl (router-on-a-stick) ----
-interface FastEthernet0/2
+! ---- Trunk to RT1-Pl (SRWE: 5,6,30,50,60 · ENSA adds 40) ----
+interface FastEthernet0/1
  description Trunk to RT1-Pl Gig0/1
  switchport mode trunk
  switchport nonegotiate
- switchport trunk native vlan 888
- switchport trunk allowed vlan 5,30,40,50,60,99
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 5,6,30,40,50,60
  ip dhcp snooping trust
  ip arp inspection trust
  no shutdown
+exit
 !
-! ---- PCC (STAFF) ----
-interface FastEthernet0/1
- description PCC - STAFF
+! ---- STAFF access ports (PCC) ----
+interface range FastEthernet0/2 - 15
+ description STAFF
  switchport mode access
  switchport access vlan 30
  switchport nonegotiate
  switchport port-security
- switchport port-security maximum 2
- switchport port-security mac-address sticky
- switchport port-security violation restrict
- ip dhcp snooping limit rate 15
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
+exit
 !
-! ---- IP phone 2001 (+ PC behind it) ----
+! ---- APs (FlexConnect): trunk 5,50,60 native 5 ----
+interface range FastEthernet0/21 - 22
+ description APs (FlexConnect)
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 5
+ switchport trunk allowed vlan 5,50,60
+ ip dhcp snooping limit rate 5
+ no shutdown
+exit
+!
+! ---- SRWE Part 10a – Unused ports ----
+interface range FastEthernet0/16 - 20 , FastEthernet0/23 - 24 , GigabitEthernet0/1 - 2
+ description UNUSED
+ switchport mode access
+ switchport access vlan 99
+ switchport nonegotiate
+ shutdown
+exit
+!
+interface Vlan6
+ description MANAGEMENT
+ ip address 172.20.11.138 255.255.255.248
+ ipv6 address 2001:B:0:7::2/64
+ ipv6 address FE80::21 link-local
+ no shutdown
+exit
+ip default-gateway 172.20.11.137
+end
+copy running-config startup-config
+```
+
+### ENSA Part 3 Step 3 – Phone 2001 on Fa0/16
+
+```
+configure terminal
 interface FastEthernet0/16
- description IP Phone 2001
+ description IP Phone 2001 (+ PC behind it)
  switchport mode access
  switchport access vlan 30
  switchport voice vlan 40
  mls qos trust cos
  switchport nonegotiate
  switchport port-security
- switchport port-security maximum 3
- switchport port-security mac-address sticky
- switchport port-security violation restrict
- ip dhcp snooping limit rate 15
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+ ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
-!
-! ---- AP1-Pl in FlexConnect: trunk, native VLAN 5 (AP management) ----
-interface FastEthernet0/21
- description AP1-Pl (FlexConnect)
- switchport mode trunk
- switchport nonegotiate
- switchport trunk native vlan 5
- switchport trunk allowed vlan 5,50,60
- ip arp inspection trust
- ip dhcp snooping limit rate 30
- spanning-tree portfast trunk
- spanning-tree bpduguard enable
- no shutdown
-!
-! ---- Unused ports -> parking VLAN, shut down ----
-interface range FastEthernet0/3 - 15 , FastEthernet0/17 - 20 , FastEthernet0/22 - 24 , GigabitEthernet0/1 - 2
- switchport mode access
- switchport access vlan 999
- shutdown
-!
-interface Vlan99
- description Management
- ip address 10.2.99.11 255.255.255.0
- no shutdown
-exit
-ip default-gateway 10.2.99.1
 end
 copy running-config startup-config
 ```
 
-> The AP port is the only trunk with native VLAN 5. A FlexConnect AP talks to the WLC untagged (VLAN 5) and sends the wireless clients tagged in VLAN 50 / 60.
+> The ENSA drawing labels the router link as Fa0/2 and PCC as Fa0/1, while SRWE defines Fa0/1 as the trunk. Check the cabling: if the router is on Fa0/2, swap the configuration of the two ports.
 
 ### SW1-Pl verification
 
@@ -472,3 +563,16 @@ show ip dhcp snooping binding
 show ip arp inspection statistics
 show interfaces status err-disabled
 ```
+
+---
+
+## AP1-Pl
+
+Console, hold MODE for 30 s at power-on, login `Cisco`/`Cisco`, enable `Cisco`:
+```
+capwap ap ip address 172.20.11.130 255.255.255.248
+capwap ap ip default-gateway 172.20.11.129
+capwap ap controller ip address 172.20.7.10
+```
+
+The AP reaches the WLC in Zagreb through the tunnels. The WLC configuration (group **Pula-APs**, FlexConnect, SSIDs **WIRELESS-PL** / **GUESTS-PL** → VLANs 50 / 60) is in [`Zagreb/README.md`](../Zagreb/README.md).

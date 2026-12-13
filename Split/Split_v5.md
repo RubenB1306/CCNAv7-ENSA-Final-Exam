@@ -7,6 +7,7 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 
 > **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
 > 🔎 **(P16)** Num 4221 as interfaces são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
+> 🔎 **(P21)** Este router só tem **Gig0/0 e Gig0/1**. A Internet ISEP (que no desenho do enunciado é a Gig0/2) está na **Gig0/0**; a Gig0/1 continua a ir para o switch. Na tabela da Part 3 Step 2 escreve Gig0/0.
 
 ---
 
@@ -14,7 +15,7 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 
 ```
               ISEP ACADEMY
-                   │ Gig0/2 (DHCP)
+                   │ Gig0/0 (DHCP)
                 RT1-St ──── Tunnel0 → Zagreb (10.0.0.6/30)
      Lo0 Multimedia  │  └── Tunnel1 → Pula   (10.0.0.10/30)
      Lo2 Communication│ Gig0/1 (subinterfaces .5 .30 .40 .50 .60)
@@ -51,7 +52,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Equipamento | Interface | IP / máscara | Gateway / ligação |
 |---|---|---|---|
-| RT1-St | Gig0/2 | DHCP (ISEP) | Internet Connection |
+| RT1-St | Gig0/0 | DHCP (ISEP) | Internet Connection |
 | RT1-St | Tunnel0 | 10.0.0.6 /30 | → Zagreb 10.0.0.5 |
 | RT1-St | Tunnel1 | 10.0.0.10 /30 | → Pula 10.0.0.9 |
 | RT1-St | Gig0/1 | trunk (subinterfaces acima) | → SW1-St Fa0/2 |
@@ -88,7 +89,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Fase | O quê | Depende de |
 |---|---|---|
-| A | Passos 1–4 (limpar, colar SRWE, Gig0/2 DHCP, VLAN 40) | – |
+| A | Passos 1–4 (limpar, colar SRWE, Gig0/0 DHCP, VLAN 40) | – |
 | B | **Trocar entre cidades** `<PUB_ZG>`, `<PUB_ST>`, `<PUB_PL>` | Fase A nos 3 RT1 |
 | C | Túneis IPsec | Fase B |
 | D | OSPF; só depois de FULL, remover as estáticas | Fase C |
@@ -193,10 +194,10 @@ show ip interface brief
 > ✅ Loopbacks com VLSM: 50 users → /26, 100 users → /25. ✅ **Option 43** = IP do WLC (10.1.10.30): o AP de Split descobre o WLC de Zagreb pelo túnel.
 > ✅ Nesta base **não há rotas estáticas**, por isso no passo 6 não há nada a remover.
 
-### Passo 3 – Gig0/2 por DHCP (Part 3)
+### Passo 3 – Gig0/0 por DHCP (Part 3)
 ```
 configure terminal
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  description Internet Connection
  no ip address
  ip address dhcp
@@ -273,7 +274,7 @@ interface Tunnel0
  ip address 10.0.0.6 255.255.255.252
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_ZG>
 exit
 interface Tunnel1
@@ -281,16 +282,16 @@ interface Tunnel1
  ip address 10.0.0.10 255.255.255.252
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_PL>
 exit
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  crypto map CROATIA
 end
 ```
 **Verificar:** `ping 10.0.0.5`, `ping 10.0.0.9`, `show crypto isakmp sa` (QM_IDLE), `show crypto ipsec sa`.
 > ⚠️ **E1** `esp-aes 128` e não o `esp-3des` do Annex 1. · ⚠️ **E2** DH group 5 mantido, porque é o pedido.
-> 🔎 Chaves: Zagreb–Split `z4gr3b$pl1t`, Pula–Split `Pvl4$pl1t`. Têm de ser iguais às do RT1-Zg e do 4Fun-Pl.
+> 🔎 Chaves: Zagreb–Split `z4gr3b$pl1t`, Pula–Split `Pvl4$pl1t`. Têm de ser iguais às do RT1-Zg e do RT1-Pl.
 
 ### Passo 6 – OSPF e rota por defeito (Part 5)
 ```
@@ -316,7 +317,7 @@ router ospf 100
 end
 show ip ospf neighbor
 ```
-**Só quando o RT1-Zg (Tunnel0) e o 4Fun-Pl (Tunnel1) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
+**Só quando o RT1-Zg (Tunnel0) e o RT1-Pl (Tunnel1) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
 ```
 configure terminal
 do show running-config | include ip route
@@ -324,7 +325,7 @@ do show running-config | include ip route
 end
 show ip route
 ```
-> ⚠️ **E13/E14** Estáticas só saem depois de FULL; alternativa `ip route 0.0.0.0 0.0.0.0 dhcp`. ✅ A Gig0/2 **não** entra no OSPF.
+> ⚠️ **E13/E14** Estáticas só saem depois de FULL; alternativa `ip route 0.0.0.0 0.0.0.0 dhcp`. ✅ A Gig0/0 **não** entra no OSPF.
 
 ### Passo 7 – NAT/PAT (Part 6)
 ```
@@ -352,10 +353,10 @@ interface Loopback0
  ip nat inside
 interface Loopback2
  ip nat inside
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  ip nat outside
 exit
-ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0 overload
 end
 ```
 **Verificar:** `ping 8.8.8.8 source Loopback0`, `ping 8.8.8.8` a partir do PCD, `show ip nat translations`.

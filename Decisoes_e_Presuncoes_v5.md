@@ -35,7 +35,7 @@ Este documento explica **porquê** a configuração (Zagreb/Zagreb_v5.md, Pula/P
 ### E4 – "Dynamic NAT" com um único IP público
 - **No enunciado:** Parte 6b, *"Configure the dynamic NAT rule"*.
 - **Problema:** NAT dinâmico "puro" precisa de uma **pool** com vários IPs públicos (`ip nat pool`). Cada RT1 tem **um só** IP público, e ainda por cima por DHCP.
-- **O que foi feito:** **PAT**, ou seja, NAT dinâmico com `overload` sobre a interface: `ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload`. É a única forma que funciona nesta topologia.
+- **O que foi feito:** **PAT**, ou seja, NAT dinâmico com `overload` sobre a interface: `ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload` (Gig0/0 no RT1-Pl e no RT1-St). É a única forma que funciona nesta topologia.
 
 ### E5 – Parte 6 (SSH de fora para o DHCP-Server) vs Parte 10d (SSH só de ADMIN/STAFF)
 - **No enunciado:**

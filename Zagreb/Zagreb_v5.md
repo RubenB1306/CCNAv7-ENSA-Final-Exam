@@ -242,7 +242,7 @@ router ospf 100
 end
 show ip ospf neighbor
 ```
-**Só quando os 4 vizinhos (MLS1, MLS2, 4Fun-Pl, RT1-St) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
+**Só quando os 4 vizinhos (MLS1, MLS2, RT1-Pl, RT1-St) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
 ```
 configure terminal
 do show running-config | include ip route
@@ -1291,7 +1291,7 @@ mkdir -p ~/ensa-backup && cd ~/ensa-backup
 ```ini
 [routers]
 RT1-Zg ansible_host=10.1.255.1
-4Fun-Pl ansible_host=10.0.0.2
+RT1-Pl ansible_host=10.0.0.2
 RT1-St ansible_host=10.0.0.6
 DHCP-SRV ansible_host=10.1.10.10
 

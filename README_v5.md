@@ -426,7 +426,7 @@ ls backups/
 Estão todas em **[Decisoes_e_Presuncoes_v5.md](Decisoes_e_Presuncoes_v5.md)**:
 - **E1–E17**: inconsistências do enunciado e o que foi feito
 - **B1–B26**: boas práticas CCNA aplicadas
-- **P1–P20**: o que foi presumido, porquê e como confirmar
+- **P1–P21**: o que foi presumido, porquê e como confirmar
 - Perguntas para o professor
 
 ## 11. Ficheiros por cidade (passo a passo por máquina)

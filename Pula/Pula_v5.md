@@ -3,10 +3,11 @@
 Ficheiro **completo** para Pula: tem tudo o que é preciso para configurar as máquinas desta cidade, incluindo os comandos comuns (fuso, NTP, SNMP, Syslog, SSH).
 As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão explicadas no [`Decisoes_e_Presuncoes_v5.md`](../Decisoes_e_Presuncoes_v5.md).
 
-**Máquinas:** 4Fun-Pl (router + CUCME) · SW1-Pl · AP1-Pl · PCC · telefone 2001
+**Máquinas:** RT1-Pl (router + CUCME) · SW1-Pl · AP1-Pl · PCC · telefone 2001
 
 > **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
 > 🔎 **(P16)** Num 4221 as interfaces são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
+> 🔎 **(P21)** Este router só tem **Gig0/0 e Gig0/1**. A Internet ISEP (que no desenho do enunciado é a Gig0/2) está na **Gig0/0**; a Gig0/1 continua a ir para o switch. Na tabela da Part 3 Step 2 escreve Gig0/0.
 
 ---
 
@@ -14,8 +15,8 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 
 ```
               ISEP ACADEMY
-                   │ Gig0/2 (DHCP)
-                4Fun-Pl ──── Tunnel0 → Zagreb (10.0.0.2/30)
+                   │ Gig0/0 (DHCP)
+                RT1-Pl ──── Tunnel0 → Zagreb (10.0.0.2/30)
      Lo0 Engineering │  └── Tunnel1 → Split  (10.0.0.9/30)
      Lo2 Communication│ Gig0/1 (subinterfaces .5 .30 .40 .50 .60)
                      │
@@ -36,7 +37,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 **Redes (bloco 10.2.0.0/16 · sumário `10.2.0.0 0.0.255.255`)**
 
-| Rede | Interface no 4Fun-Pl | Rede / máscara | Wildcard | Gateway |
+| Rede | Interface no RT1-Pl | Rede / máscara | Wildcard | Gateway |
 |---|---|---|---|---|
 | Engineering (250 users) | Loopback0 | 10.2.100.0 /24 (255.255.255.0) | 0.0.0.255 | 10.2.100.1 |
 | ~~Design~~ (Lo1) → **VOIP** | Loopback1 → **Gig0/1.40** | 10.2.40.0 /24 (255.255.255.0) | 0.0.0.255 | 10.2.40.1 |
@@ -51,12 +52,12 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Equipamento | Interface | IP / máscara | Gateway / ligação |
 |---|---|---|---|
-| 4Fun-Pl | Gig0/2 | DHCP (ISEP) | Internet Connection |
-| 4Fun-Pl | Tunnel0 | 10.0.0.2 /30 | → Zagreb 10.0.0.1 |
-| 4Fun-Pl | Tunnel1 | 10.0.0.9 /30 | → Split 10.0.0.10 |
-| 4Fun-Pl | Gig0/1 | trunk (subinterfaces acima) | → SW1-Pl Fa0/2 |
+| RT1-Pl | Gig0/0 | DHCP (ISEP) | Internet Connection |
+| RT1-Pl | Tunnel0 | 10.0.0.2 /30 | → Zagreb 10.0.0.1 |
+| RT1-Pl | Tunnel1 | 10.0.0.9 /30 | → Split 10.0.0.10 |
+| RT1-Pl | Gig0/1 | trunk (subinterfaces acima) | → SW1-Pl Fa0/2 |
 | SW1-Pl | Vlan99 | 10.2.99.11 /24 | gw 10.2.99.1 |
-| PCC / telefone 2001 / AP1-Pl / portáteis | – | DHCP (pools no 4Fun-Pl) | V30 / V40 / V5 / V50-60 |
+| PCC / telefone 2001 / AP1-Pl / portáteis | – | DHCP (pools no RT1-Pl) | V30 / V40 / V5 / V50-60 |
 
 **Outros valores usados**
 
@@ -76,11 +77,11 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Placeholder | Onde ver | Valor no dia |
 |---|---|---|
-| `<PUB_PL>` | 4Fun-Pl: `show ip interface brief` | ________ |
-| `<GW_ISP_PL>` | 4Fun-Pl: `show dhcp lease` | ________ |
+| `<PUB_PL>` | RT1-Pl: `show ip interface brief` | ________ |
+| `<GW_ISP_PL>` | RT1-Pl: `show dhcp lease` | ________ |
 | `<PUB_ZG>` | pedir a Zagreb | ________ |
 | `<PUB_ST>` | pedir a Split | ________ |
-| `<MAC_TEL_2001>` | 4Fun-Pl: `show ephone` | ________ |
+| `<MAC_TEL_2001>` | RT1-Pl: `show ephone` | ________ |
 
 ---
 
@@ -88,7 +89,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 | Fase | O quê | Depende de |
 |---|---|---|
-| A | Passos 1–4 (limpar, colar SRWE, Gig0/2 DHCP, VLAN 40) | – |
+| A | Passos 1–4 (limpar, colar SRWE, Gig0/0 DHCP, VLAN 40) | – |
 | B | **Trocar entre cidades** `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>` | Fase A nos 3 RT1 |
 | C | Túneis IPsec | Fase B |
 | D | OSPF; só depois de FULL, remover as estáticas | Fase C |
@@ -97,7 +98,7 @@ VLANs: 5 AP · 30 STAFF · **40 VOIP (nova, ex-Lo1 Design)** · 50 WIRELESS · 6
 
 ---
 
-## 3. 4Fun-Pl – passo a passo
+## 3. RT1-Pl – passo a passo
 
 ### Passo 1 – Limpar (Part 1)
 ```
@@ -112,7 +113,7 @@ reload
 ```
 enable
 configure terminal
-hostname 4Fun-Pl
+hostname RT1-Pl
 no ip domain-lookup
 ip domain-name croatia.local
 enable secret class
@@ -193,10 +194,10 @@ show ip interface brief
 > ✅ Loopbacks com VLSM: 250 users → /24, 100 users → /25. ✅ **Option 43** = IP do WLC (10.1.10.30): o AP de Pula descobre o WLC de Zagreb pelo túnel.
 > ✅ Nesta base **não há rotas estáticas**, por isso no passo 6 não há nada a remover.
 
-### Passo 3 – Gig0/2 por DHCP (Part 3)
+### Passo 3 – Gig0/0 por DHCP (Part 3)
 ```
 configure terminal
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  description Internet Connection
  no ip address
  ip address dhcp
@@ -273,7 +274,7 @@ interface Tunnel0
  ip address 10.0.0.2 255.255.255.252
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_ZG>
 exit
 interface Tunnel1
@@ -281,10 +282,10 @@ interface Tunnel1
  ip address 10.0.0.9 255.255.255.252
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_ST>
 exit
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  crypto map CROATIA
 end
 ```
@@ -324,7 +325,7 @@ do show running-config | include ip route
 end
 show ip route
 ```
-> ⚠️ **E13/E14** Estáticas só saem depois de FULL; alternativa `ip route 0.0.0.0 0.0.0.0 dhcp`. ✅ A Gig0/2 **não** entra no OSPF.
+> ⚠️ **E13/E14** Estáticas só saem depois de FULL; alternativa `ip route 0.0.0.0 0.0.0.0 dhcp`. ✅ A Gig0/0 **não** entra no OSPF.
 
 ### Passo 7 – NAT/PAT (Part 6)
 ```
@@ -352,10 +353,10 @@ interface Loopback0
  ip nat inside
 interface Loopback2
  ip nat inside
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  ip nat outside
 exit
-ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0 overload
 end
 ```
 **Verificar:** `ping 8.8.8.8 source Loopback0`, `ping 8.8.8.8` a partir do PCC, `show ip nat translations`.
@@ -411,7 +412,7 @@ telephony-service
 end
 ```
 **Verificar:** `show ephone registered`, `show ip dhcp binding`; ligar 2001 → 1001 e 2001 → 3001.
-> Aqui o template do Annex 2 serve tal como está, porque o 4Fun-Pl **é** o gateway da VLAN 40. ⚠️ **E8/E9/E11** 2 dial-peers, `tftp-server`, `lease 7`.
+> Aqui o template do Annex 2 serve tal como está, porque o RT1-Pl **é** o gateway da VLAN 40. ⚠️ **E8/E9/E11** 2 dial-peers, `tftp-server`, `lease 7`.
 
 ### Passo 9 – Comandos comuns (NTP → `10.0.0.1`) (Parts 7/8/9/10c/10d)
 ```
@@ -547,7 +548,7 @@ vlan 999
 exit
 !
 interface FastEthernet0/2
- description Trunk to 4Fun-Pl Gig0/1
+ description Trunk to RT1-Pl Gig0/1
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,30,50,60,99
@@ -591,7 +592,7 @@ vlan 40
  name VOIP
 exit
 interface FastEthernet0/2
- description Trunk to 4Fun-Pl Gig0/1
+ description Trunk to RT1-Pl Gig0/1
  switchport trunk allowed vlan add 40
 exit
 interface FastEthernet0/16
@@ -619,8 +620,8 @@ show running-config interface fa0/21
 - Fa0/21 → AP1-Pl: 🔎 **P8** trunk native 5, allowed 5,50,60 (FlexConnect)
 
 ### Passo 5 – Comandos comuns (NTP → `10.0.0.1`)
-É o bloco do passo 9 do 4Fun-Pl, tal como está (com `snmp-server location Pula-BR`).
-> 🔎 **P6** O SW1-Pl precisa de IP de gestão e de `ip default-gateway` (vêm do SRWE). A rede de gestão tem de estar no OSPF (passo 6 do 4Fun-Pl), senão o NTP, o SNMP e o Syslog não chegam a Zagreb.
+É o bloco do passo 9 do RT1-Pl, tal como está (com `snmp-server location Pula-BR`).
+> 🔎 **P6** O SW1-Pl precisa de IP de gestão e de `ip default-gateway` (vêm do SRWE). A rede de gestão tem de estar no OSPF (passo 6 do RT1-Pl), senão o NTP, o SNMP e o Syslog não chegam a Zagreb.
 
 ### Passo 6 – Guardar
 ```
@@ -650,10 +651,10 @@ reload
 
 | Teste | De → Para | Resultado esperado |
 |---|---|---|
-| Túneis | 4Fun-Pl → 10.0.0.1 / 10.0.0.10 | OK |
+| Túneis | RT1-Pl → 10.0.0.1 / 10.0.0.10 | OK |
 | Conectividade | PCC → PCA (Zagreb) / PCD (Split) | OK |
-| Internet | PCC → 8.8.8.8 · 4Fun-Pl `ping 8.8.8.8 source Lo0` | OK |
+| Internet | PCC → 8.8.8.8 · RT1-Pl `ping 8.8.8.8 source Lo0` | OK |
 | GUEST | portátil GUEST → 8.8.8.8 / → PCC | OK / falha |
 | VoIP | VLAN 40 → Internet / chamada 2001 → 1001 / 3001 | falha / OK |
-| SSH | PCC (STAFF) → 4Fun-Pl / portátil GUEST → 4Fun-Pl | OK / recusado |
+| SSH | PCC (STAFF) → RT1-Pl / portátil GUEST → RT1-Pl | OK / recusado |
 | NTP | `show ntp associations` | `*` sincronizado |

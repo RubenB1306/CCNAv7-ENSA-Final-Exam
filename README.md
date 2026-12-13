@@ -17,7 +17,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 > - `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>`: the IP each Gig0/2 receives via DHCP (`show ip interface brief`)
 > - `<MAC_TEL_xxxx>`: each phone's MAC address (label under the phone, or `show cdp neighbors detail`)
 > - `<CURRENT_NAME_AP_…>`: the APs' default names on the WLC (`show ap summary`)
-> - `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>`, `<MAC_SRV1_PC>`: MACs of the static hosts in VLAN 10, for the DAI ARP ACL (`show mac address-table interface fa0/1`)
+> - `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>`, `<MAC_SRV1_PC>`: MACs of the static hosts in VLAN 10, for the DAI ARP ACL (`show mac address-table interface fa0/1` / `fa0/2`)
 
 ---
 
@@ -31,13 +31,13 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 
    Zagreb:  RT1-Zg Gig0/0 ── Gig0/1 MLS1-Zg ══ Po1 (Gig0/2-3, static) ══ MLS2-Zg Gig0/1 ── Gig0/1 RT1-Zg
             MLS1/MLS2 Gig0/4-5 ── Gig0/1-2 SW1-Zg / SW2-Zg (trunks)
-            SW1-Zg: Fa0/1-5 SERVERS (Server 1 Fa0/1, DHCP-SRV Fa0/2) · Fa0/6-13 ADMIN+VoIP (PCA + 1001 Fa0/10) · Fa0/14-20 STAFF+VoIP
+            SW1-Zg: Fa0/1-5 SERVERS (DHCP-SRV Fa0/1, Server 1 Fa0/2) · Fa0/6-13 ADMIN+VoIP (PCA + 1001 Fa0/10) · Fa0/14-20 STAFF+VoIP
             SW2-Zg: Fa0/1-10 ADMIN+VoIP · Fa0/11-20 STAFF+VoIP (PCB + 1002 Fa0/20) · Fa0/21-22 APs (AP1-Zg Fa0/21) · Fa0/23 WLC
-   Pula:    4Fun-Pl Gig0/1 ── Fa0/1 SW1-Pl: Fa0/2-15 STAFF (PCC) · Fa0/16 phone 2001 · Fa0/21-22 APs (AP1-Pl)
-   Split:   RT1-St Gig0/1 ── Fa0/1 SW1-St: Fa0/2-15 STAFF (PCD) · Fa0/16 phone 3001 · Fa0/21-22 APs (AP1-St)
+   Pula:    4Fun-Pl Gig0/1 ── Fa0/2 SW1-Pl: PCC Fa0/1 · phone 2001 Fa0/16 · AP1-Pl Fa0/21
+   Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St: PCD Fa0/1 · phone 3001 Fa0/16 · AP1-St Fa0/21
 ```
 
-> The ENSA drawing labels the router link of the branch switches as Fa0/2. The SRWE assignment (whose configuration is reused) defines **Fa0/1** as the trunk to the router and Fa0/2-15 as STAFF access ports. Check the cabling in the lab: if the router really is on Fa0/2, swap the two port blocks in the branch files.
+> **Ports and cabling follow the ENSA topology drawing.** Addressing and configuration come from SRWE. Where the two differ (the SRWE text puts the branch router on Fa0/1), the ENSA drawing wins: router on **Fa0/2**, PC on **Fa0/1**.
 
 ---
 
@@ -152,12 +152,12 @@ Link-local addresses (SRWE Part 6d): RT1-Zg FE80::1 · MLS1-Zg FE80::2 · MLS2-Z
 
 | Device | Site | VLAN | Port | IP configuration |
 |---|---|---|---|---|
-| Server 1 (PC + LibreNMS VM) | Zagreb | 10 SERVERS | SW1-Zg Fa0/1 | static: VM **172.20.7.50/27**, PC 172.20.7.51/27, gw 172.20.7.33 · IPv6 2001:A:0:6::50/64 |
-| DHCP-SRV (router) | Zagreb | 10 SERVERS | SW1-Zg Fa0/2 | static: 172.20.7.40/27, gw 172.20.7.33 · 2001:A:0:6::40/64 |
+| Server 1 (PC + LibreNMS VM) | Zagreb | 10 SERVERS | SW1-Zg Fa0/2 | static: VM **172.20.7.50/27**, PC 172.20.7.51/27, gw 172.20.7.33 · IPv6 2001:A:0:6::50/64 |
+| DHCP-SRV (router) | Zagreb | 10 SERVERS | SW1-Zg Fa0/1 | static: 172.20.7.40/27, gw 172.20.7.33 · 2001:A:0:6::40/64 |
 | PCA | Zagreb | 20 ADMINISTRATION | via phone 1001 → SW1-Zg Fa0/10 | DHCPv4 + DHCPv6 |
 | PCB | Zagreb | 30 STAFF | via phone 1002 → SW2-Zg Fa0/20 | DHCPv4 + DHCPv6 |
-| PCC | Pula | 30 STAFF | SW1-Pl Fa0/2 | DHCPv4 + DHCPv6 |
-| PCD | Split | 30 STAFF | SW1-St Fa0/2 | DHCPv4 + DHCPv6 |
+| PCC | Pula | 30 STAFF | SW1-Pl Fa0/1 | DHCPv4 + DHCPv6 |
+| PCD | Split | 30 STAFF | SW1-St Fa0/1 | DHCPv4 + DHCPv6 |
 | Laptops | all | 50 WIRELESS / 60 GUESTS | SSIDs WIRELESS-xx / GUESTS-xx (PSK `ciscocisco`) | DHCP from the local site (FlexConnect) |
 | APs | all | 5 APs | Fa0/21 | static via `capwap ap ip address` (table 2.5) |
 
@@ -415,7 +415,7 @@ Applied on SW1-Zg, SW2-Zg, SW1-Pl and SW1-St (trunk rules also on the MLS). The 
 
 ## 8. Part 9c – LibreNMS on Server 1
 
-1. Server 1 (PC) on SW1-Zg Fa0/1, VLAN 10: PC 172.20.7.51/27, gateway 172.20.7.33.
+1. Server 1 (PC) on SW1-Zg Fa0/2, VLAN 10: PC 172.20.7.51/27, gateway 172.20.7.33.
 2. Import the LibreNMS OVA image into VirtualBox (https://docs.librenms.org/Installation/Images/). Set the network adapter to **bridged** and give the VM **172.20.7.50/27**, gateway 172.20.7.33, DNS 8.8.8.8.
 3. In the UI: **Devices → Add Device** with each management IP (section 3), SNMP v2c, community `cisco`. For the WLC use 172.20.7.10.
 4. Syslog: `$config['enable_syslog'] = 1;` and rsyslog/syslog-ng forwarding to LibreNMS (https://docs.librenms.org/Extensions/Syslog/). The devices already send to 172.20.7.50 (section 6).

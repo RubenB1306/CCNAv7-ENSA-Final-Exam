@@ -15,7 +15,7 @@ Common base (root README, section 6) with `hostname RT1-St` and `ntp server 10.0
 configure terminal
 ipv6 unicast-routing
 interface GigabitEthernet0/1
- description Trunk to SW1-St Fa0/1
+ description Trunk to SW1-St Fa0/2
  no ip address
  no shutdown
 exit
@@ -430,7 +430,7 @@ ping 10.0.0.9
 
 Common base (root README, section 6) with `hostname SW1-St` and `ntp server 10.0.0.5`. The SDM template must already be `dual-ipv4-and-ipv6 default` (root README, Part 1). Security policy: root README, section 7.
 
-Ports (SRWE): Fa0/1 trunk to RT1-St · Fa0/2-15 STAFF · Fa0/21-22 APs · everything else unused. ENSA adds the phone on Fa0/16 (next block).
+Ports (ENSA topology): **Fa0/2 trunk to RT1-St Gig0/1** · **Fa0/1 PCD** (STAFF) · Fa0/3-15 STAFF · Fa0/16 phone 3001 (next block) · Fa0/21-22 APs (AP1-St on Fa0/21) · everything else unused.
 
 ```
 configure terminal
@@ -456,7 +456,7 @@ vlan 99
  name BLACKHOLE
 exit
 !
-! ---- SRWE Part 10c – DHCP snooping (the router on Fa0/1 is the DHCP server) ----
+! ---- SRWE Part 10c – DHCP snooping (the router on Fa0/2 is the DHCP server) ----
 ip dhcp snooping
 ip dhcp snooping vlan 30,40,50,60
 no ip dhcp snooping information option
@@ -465,8 +465,8 @@ no ip dhcp snooping information option
 ip arp inspection vlan 30
 ip arp inspection validate src-mac dst-mac ip
 !
-! ---- Trunk to RT1-St (SRWE: 5,6,30,50,60 · ENSA adds 40) ----
-interface FastEthernet0/1
+! ---- Trunk to RT1-St on Fa0/2 (ENSA topology) · VLANs 5,6,30,50,60 + 40 (ENSA) ----
+interface FastEthernet0/2
  description Trunk to RT1-St Gig0/1
  switchport mode trunk
  switchport nonegotiate
@@ -477,8 +477,8 @@ interface FastEthernet0/1
  no shutdown
 exit
 !
-! ---- STAFF access ports (PCD) ----
-interface range FastEthernet0/2 - 15
+! ---- STAFF access ports: PCD on Fa0/1 (ENSA) + Fa0/3-15 ----
+interface range FastEthernet0/1 , FastEthernet0/3 - 15
  description STAFF
  switchport mode access
  switchport access vlan 30
@@ -550,7 +550,7 @@ end
 copy running-config startup-config
 ```
 
-> The ENSA drawing labels the router link as Fa0/2 and PCD as Fa0/1, while SRWE defines Fa0/1 as the trunk. Check the cabling: if the router is on Fa0/2, swap the configuration of the two ports.
+> Ports follow the ENSA topology (router on Fa0/2, PCD on Fa0/1). Check with `show cdp neighbors`: the router must show *Local Intrfce* **Fas 0/2**.
 
 ### SW1-St verification
 

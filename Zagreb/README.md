@@ -717,7 +717,7 @@ interface range GigabitEthernet0/1 - 2
  no shutdown
 exit
 !
-! ---- SERVERS (VLAN 10): Fa0/1 Server 1, Fa0/2 DHCP-SRV ----
+! ---- SERVERS (VLAN 10): Fa0/1 DHCP-SRV, Fa0/2 Server 1 (ENSA topology) ----
 interface range FastEthernet0/1 - 5
  description SERVERS
  switchport mode access
@@ -734,7 +734,7 @@ interface range FastEthernet0/1 - 5
  no shutdown
 exit
 ! The DHCP-SRV port is the only access port trusted for DHCP snooping
-interface FastEthernet0/2
+interface FastEthernet0/1
  description DHCP-SRV
  no ip dhcp snooping limit rate
  ip dhcp snooping trust
@@ -799,8 +799,8 @@ end
 copy running-config startup-config
 ```
 
-> - Fill in `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>` and `<MAC_SRV1_PC>` (`show mac address-table interface fa0/1`, `fa0/2`) **before** enabling DAI, or the servers lose connectivity.
-> - In the drawing both servers appear on "Fa0/2": the config assumes Server 1 on Fa0/1 and DHCP-SRV on Fa0/2. If it's the other way round, move the `ip dhcp snooping trust` to the DHCP-SRV port.
+> - Fill in `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>` and `<MAC_SRV1_PC>` (`show mac address-table interface fa0/1` for DHCP-SRV, `fa0/2` for Server 1) **before** enabling DAI, or the servers lose connectivity.
+> - Ports follow the ENSA topology: **DHCP-SRV on Fa0/1** (the only trusted access port) and **Server 1 on Fa0/2**.
 
 **SW2-Zg** (Fa0/1-10 ADMINISTRATION + voice · Fa0/11-20 STAFF + voice · Fa0/21-22 APs · Fa0/23 WLC)
 ```

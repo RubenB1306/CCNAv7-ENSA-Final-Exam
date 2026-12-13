@@ -1,0 +1,1313 @@
+# Zagreb – HQ · Passo a passo por máquina
+
+Ficheiro **completo** para Zagreb: tem tudo o que é preciso para configurar as máquinas desta cidade, incluindo os comandos comuns (fuso, NTP, SNMP, Syslog, SSH).
+As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão explicadas no [`Decisoes_e_Presuncoes_v3.md`](../Decisoes_e_Presuncoes_v3.md).
+
+**Máquinas:** RT1-Zg · MLS1-Zg · MLS2-Zg · SW1-Zg · SW2-Zg · DHCP-Server (CUCME) · WLC1-Zg · AP1-Zg · Server 1 (LibreNMS) · PC ADMIN (Ansible)
+
+> **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
+> 🔎 **(P16)** Nas MLS as interfaces podem ser `FastEthernet0/X`; no 4221 são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
+
+---
+
+## 0. Topologia de Zagreb
+
+```
+                    ISEP ACADEMY
+                         │ Gig0/2 (DHCP)
+                      RT1-Zg ──── Tunnel0 → Pula (10.0.0.1/30)
+                   Gig0/0│ │Gig0/1  └─ Tunnel1 → Split (10.0.0.5/30)
+                 Gig0/1  │ │  Gig0/1
+               MLS1-Zg ══Po1 (Gig0/2-3)══ MLS2-Zg
+           Gig0/5 │   Gig0/4 ╲   ╱ Gig0/4   │ Gig0/5
+                  │           ╳             │
+           Gig0/2 │   Gig0/1 ╱   ╲ Gig0/1   │ Gig0/2
+                SW1-Zg                    SW2-Zg
+   Fa0/1 DHCP-Server (VLAN 10)        Fa0/20 PCB + tel. 1002 (V30 + V40)
+   Fa0/2 Server 1    (VLAN 10)        Fa0/21 AP1-Zg (VLAN 5)
+   Fa0/10 PCA + tel. 1001 (V20 + V40) Fa0/23 WLC1-Zg (trunk)
+```
+
+VLANs: 5 AP · 10 SERVERS · 20 ADMIN · 30 STAFF · 40 VOIP · 50 WIRELESS · 60 GUEST (+ gestão, se existir no SRWE)
+
+> 🔎 **(P2)** Portas lidas do desenho (resolução baixa). Confirma com `show cdp neighbors` e `show mac address-table`.
+
+---
+
+## 1. Valores a preencher para Zagreb
+
+**Plano de endereçamento v3 (já preenchido, ver `README_v3.md` secção 2.3). Se usares a config do SRWE, os valores são os do SRWE:**
+
+| Placeholder | Valor |
+|---|---|
+| `<ZG_Vnn_NET> <ZG_Vnn_MASK> <ZG_Vnn_WC>` (nn = 5,10,20,30,40,50,60) | |
+| `<ZG_Vnn_GW>` (IP virtual HSRP) | |
+| `<ZG_Vnn_GW_MLS1>` / `<ZG_Vnn_GW_MLS2>` (IPs reais das SVIs) | |
+| `99` e `<ZG_VMGMT_GW_MLS1/2>` (se existir gestão) | |
+| `10.1.255.1` / `10.1.255.2` (link RT1–MLS1) | |
+| `10.1.255.5` / `10.1.255.6` (link RT1–MLS2) | |
+| `10.1.0.0 0.0.255.255` · `10.2.0.0 0.0.255.255` · `10.3.0.0 0.0.255.255` | |
+| `<PL_V30_NET/WC>` · `<ST_V30_NET/WC>` (para a ACL de SSH) | |
+| `10.2.40.1` · `10.3.40.1` (para os dial-peers) | |
+| `10.1.10.20` · `10.1.10.10` · `8.8.8.8` · `<PASSWORD>` · `<ENABLE_PASSWORD>` | |
+
+**No dia:**
+
+| Placeholder | Onde ver |
+|---|---|
+| `<PUB_ZG>`, `<GW_ISP_ZG>` | RT1-Zg: `show ip interface brief`, `show dhcp lease` |
+| `<PUB_PL>`, `<PUB_ST>` | pedir a quem está em Pula/Split (ou `show ip int brief` lá) |
+| `<ISEP_NET> <ISEP_WC>` | rede da Gig0/2 do RT1-Zg |
+| `<NTP_EXTERNO>` | professor (ou `pt.pool.ntp.org`) |
+| `<MAC_TEL_1001>`, `<MAC_TEL_1002>` | DHCP-Server: `show ephone` |
+
+> ⚠️ **ENUNCIADO** Os IPs públicos vêm por DHCP. Se mudarem, os túneis caem e tens de atualizar `tunnel destination`, `crypto isakmp key … address`, `set peer` e as ACLs VPN.
+
+---
+
+## 2. Ordem geral (as 3 cidades em paralelo)
+
+| Fase | O quê | Depende de |
+|---|---|---|
+| A | Passos 1–3 de cada máquina (limpar, colar SRWE, Gig0/2 DHCP) | – |
+| B | **Trocar entre cidades** `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>` | Fase A nos 3 RT1 |
+| C | Túneis IPsec (RT1) | Fase B, e os 3 RT1 configurados |
+| D | OSPF; só depois de FULL, remover as estáticas | Fase C |
+| E | NAT → telefonia → NTP → SNMP/Syslog | Fase D |
+| F | ACLs (Part 10) **por último** → Ansible → guardar | Tudo testado |
+
+---
+
+## 3. RT1-Zg – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+```
+enable
+erase startup-config
+reload
+! responder "no" a "save?"
+```
+
+### Passo 2 – Configuração base (Part 2 – plano v3)
+> Se tiveres a config do SRWE, cola-a em vez deste bloco (e usa os ficheiros v2).
+```
+enable
+configure terminal
+hostname RT1-Zg
+no ip domain-lookup
+ip domain-name croatia.local
+enable secret <ENABLE_PASSWORD>
+username admin privilege 15 secret <PASSWORD>
+service password-encryption
+banner motd #Acesso restrito a pessoal autorizado#
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line console 0
+ logging synchronous
+ login local
+line vty 0 15
+ transport input ssh
+ login local
+exit
+!
+interface GigabitEthernet0/0
+ description Link to MLS1-Zg Gig0/1
+ ip address 10.1.255.1 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/1
+ description Link to MLS2-Zg Gig0/1
+ ip address 10.1.255.5 255.255.255.252
+ no shutdown
+end
+copy running-config startup-config
+show ip interface brief
+```
+> A Gig0/2 fica para o passo 3. ✅ Nesta base **não há rotas estáticas**, por isso no passo 5 não há nada a remover; só se acrescenta a rota por defeito para o ISP.
+
+### Passo 3 – Gig0/2 por DHCP (Part 3)
+```
+configure terminal
+interface GigabitEthernet0/2
+ description Internet Connection
+ no ip address
+ ip address dhcp
+ no shutdown
+end
+show ip interface brief
+show dhcp lease
+```
+Anotar `<PUB_ZG>` e `<GW_ISP_ZG>` e enviá-los a Pula e Split.
+> ✅ O `no ip address` remove a rede antiga entre locais, que agora vai para os túneis. Se não fosse removida, o IOS dava erro de *overlap* no passo 4.
+
+### Passo 4 – Túneis GRE sobre IPsec (Part 4)
+Pré-requisito: ter `<PUB_PL>` e `<PUB_ST>`.
+```
+configure terminal
+crypto isakmp policy 100
+ encryption aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address <PUB_PL>
+crypto isakmp key z4gr3b$pl1t address <PUB_ST>
+!
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+exit
+!
+ip access-list extended VPN-ZG-PL
+ permit gre host <PUB_ZG> host <PUB_PL>
+ deny ip any any
+exit
+ip access-list extended VPN-ZG-ST
+ permit gre host <PUB_ZG> host <PUB_ST>
+ deny ip any any
+exit
+!
+crypto map CROATIA 10 ipsec-isakmp
+ description VPN Zagreb-Pula
+ set peer <PUB_PL>
+ set transform-set TSET
+ match address VPN-ZG-PL
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ description VPN Zagreb-Split
+ set peer <PUB_ST>
+ set transform-set TSET
+ match address VPN-ZG-ST
+exit
+!
+interface Tunnel0
+ description VPN Zagreb-Pula
+ ip address 10.0.0.1 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_PL>
+exit
+interface Tunnel1
+ description VPN Zagreb-Split
+ ip address 10.0.0.5 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <PUB_ST>
+exit
+interface GigabitEthernet0/2
+ crypto map CROATIA
+end
+```
+**Verificar** (com Pula e Split também configurados): `ping 10.0.0.2`, `ping 10.0.0.6`, `show crypto isakmp sa` (QM_IDLE), `show crypto ipsec sa` (encaps/decaps a subir).
+> ⚠️ **E1** O Annex 1 usa `esp-3des`, mas a Parte 4 pede AES 128, por isso fica `esp-aes 128`. · ⚠️ **E2** DH group 5 mantido, porque é o pedido.
+> ✅ `ip mtu 1400` + `adjust-mss` evitam fragmentação. 🔎 Escreve as chaves com `$` exatamente iguais nos dois lados.
+
+### Passo 5 – OSPF e rota por defeito (Part 5)
+```
+configure terminal
+ip route 0.0.0.0 0.0.0.0 <GW_ISP_ZG>
+router ospf 100
+ router-id 1.1.1.1
+ network 10.0.0.1 0.0.0.0 area 0
+ network 10.0.0.5 0.0.0.0 area 0
+ network 10.1.255.1 0.0.0.0 area 0
+ network 10.1.255.5 0.0.0.0 area 0
+ default-information originate
+end
+show ip ospf neighbor
+```
+**Só quando os 4 vizinhos (MLS1, MLS2, RT1-Pl, RT1-St) estiverem FULL** (com a base v3 não há estáticas, por isso salta este bloco):
+```
+configure terminal
+do show running-config | include ip route
+! no ip route <REDE> <MASK> <NEXT-HOP>   <- todas as do SRWE, MENOS a 0.0.0.0 para <GW_ISP_ZG>
+end
+```
+> ⚠️ **E13** Se as estáticas forem removidas antes do OSPF, perde-se a conectividade. · ⚠️ **E14** Alternativa: `ip route 0.0.0.0 0.0.0.0 dhcp`.
+> ✅ A Gig0/2 **não** entra no OSPF (evita *recursive routing* nos túneis).
+
+### Passo 6 – NAT/PAT e port forwarding (Part 6)
+```
+configure terminal
+ip access-list standard NAT-INSIDE
+ permit 10.1.0.0 0.0.255.255
+ permit 10.2.0.0 0.0.255.255
+ permit 10.3.0.0 0.0.255.255
+ permit 10.0.0.0 0.0.0.15
+exit
+interface GigabitEthernet0/0
+ ip nat inside
+interface GigabitEthernet0/1
+ ip nat inside
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+ip nat inside source static tcp 10.1.10.10 80  interface GigabitEthernet0/2 80
+ip nat inside source static tcp 10.1.10.10 443 interface GigabitEthernet0/2 443
+ip nat inside source static tcp 10.1.10.10 22  interface GigabitEthernet0/2 22
+end
+```
+**Verificar:** `ping 8.8.8.8` a partir do PCA; `show ip nat translations`. O teste HTTP/HTTPS/SSH de fora fica para o passo 6 do DHCP-Server.
+> ⚠️ **E4** "Dynamic NAT" com um único IP DHCP só funciona como **PAT**. · ⚠️ **E6** O SSH para `<PUB_ZG>` passa a ir para o DHCP-Server (é o que o enunciado pede).
+
+### Passo 7 – NTP (servidor da rede) (Part 8)
+```
+configure terminal
+ntp server <NTP_EXTERNO> prefer
+ntp update-calendar
+! se o NTP externo não for acessível:  ntp master 3
+end
+show ntp associations
+```
+> 🔎 Se `<NTP_EXTERNO>` for um nome: `ip domain lookup` + `ip name-server 8.8.8.8`.
+
+### Passo 8 – Comandos comuns (fuso, SNMP, Syslog, SSH) (Parts 7/9/10c/10d)
+```
+configure terminal
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+service timestamps log datetime msec localtime show-timezone
+service timestamps debug datetime msec localtime show-timezone
+!
+ip access-list standard SNMP-SRV1
+ permit host 10.1.10.20
+ deny any log
+exit
+snmp-server community cisco RO SNMP-SRV1
+snmp-server location Zagreb-HQ
+snmp-server contact admin@croatia.local
+snmp-server enable traps
+snmp-server host 10.1.10.20 version 2c cisco
+logging host 10.1.10.20
+logging trap informational
+logging on
+!
+ip access-list standard SSH-ADMIN-STAFF
+ remark ADMIN Zagreb
+ 10 permit 10.1.20.0 0.0.0.255
+ remark STAFF Zagreb / Pula / Split
+ 20 permit 10.1.30.0 0.0.0.255
+ 30 permit 10.2.30.0 0.0.0.255
+ 40 permit 10.3.30.0 0.0.0.255
+ 100 deny any log
+exit
+line vty 0 15
+ transport input ssh
+ login local
+ access-class SSH-ADMIN-STAFF in
+end
+```
+> ⚠️ **E10** Fuso WET (template). A Croácia usa CET, mas foi usado o valor do enunciado. · 🔎 **P13** STAFF dos 3 locais incluído na ACL.
+> 🔎 Aplica a `access-class` só **depois** de testar o port forwarding (passo 6 do DHCP-Server) e com um PC ADMIN/STAFF à mão.
+
+### Passo 9 – Verificação final e guardar
+```
+show crypto isakmp sa
+show crypto ipsec sa
+show ip ospf neighbor
+show ip route
+show ip nat translations
+show ntp status
+show access-lists
+copy running-config startup-config
+```
+
+---
+
+## 4. MLS1-Zg – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+```
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+show sdm prefer
+```
+> ✅ O template SDM tem de suportar routing. Se não suportar: `sdm prefer default` (3560) / `sdm prefer advanced` (3650) + `reload`.
+
+### Passo 2 – Configuração base (Part 2 – plano v3)
+> Se tiveres a config do SRWE, cola-a em vez destes blocos (e usa os ficheiros v2).
+
+**2a – Base comum, VLANs e STP**
+```
+enable
+configure terminal
+hostname MLS1-Zg
+no ip domain-lookup
+ip domain-name croatia.local
+enable secret <ENABLE_PASSWORD>
+username admin privilege 15 secret <PASSWORD>
+service password-encryption
+banner motd #Acesso restrito a pessoal autorizado#
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line console 0
+ logging synchronous
+ login local
+line vty 0 15
+ transport input ssh
+ login local
+exit
+!
+ip routing
+spanning-tree mode rapid-pvst
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name BLACKHOLE
+exit
+spanning-tree vlan 5,10,20,30,40,50,60,99 root primary
+```
+
+**2b – Ligação L3 ao RT1-Zg, EtherChannel e trunks**
+```
+interface GigabitEthernet0/1
+ description Link to RT1-Zg Gig0/0
+ no switchport
+ ip address 10.1.255.2 255.255.255.252
+ no shutdown
+!
+interface range GigabitEthernet0/2 - 3
+ description EtherChannel Po1 to MLS2-Zg
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ channel-group 1 mode active
+ no shutdown
+interface Port-channel1
+ description EtherChannel to MLS2-Zg
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+!
+interface GigabitEthernet0/5
+ description Trunk to SW1-Zg Gig0/2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+interface GigabitEthernet0/4
+ description Trunk to SW2-Zg Gig0/1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+```
+> 🔎 `switchport trunk encapsulation dot1q` só existe nos 3560/3750. Num 3650/9300 dá erro: ignora essa linha.
+> ✅ Native VLAN 99 (não a 1) e `allowed vlan` explícito: boa prática de segurança nos trunks. LACP (`mode active`) é o standard IEEE.
+
+**2c – SVIs com HSRP e DHCP relay**
+```
+interface Vlan5
+ description AP
+ ip address 10.1.5.2 255.255.255.0
+ standby version 2
+ standby 5 ip 10.1.5.1
+ standby 5 priority 110
+ standby 5 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan10
+ description SERVERS
+ ip address 10.1.10.2 255.255.255.0
+ standby version 2
+ standby 10 ip 10.1.10.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.2 255.255.255.0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 priority 110
+ standby 20 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan30
+ description STAFF
+ ip address 10.1.30.2 255.255.255.0
+ standby version 2
+ standby 30 ip 10.1.30.1
+ standby 30 priority 110
+ standby 30 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan40
+ description VOIP
+ ip address 10.1.40.2 255.255.255.0
+ standby version 2
+ standby 40 ip 10.1.40.1
+ standby 40 priority 110
+ standby 40 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan50
+ description WIRELESS
+ ip address 10.1.50.2 255.255.255.0
+ standby version 2
+ standby 50 ip 10.1.50.1
+ standby 50 priority 110
+ standby 50 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan60
+ description GUEST
+ ip address 10.1.60.2 255.255.255.0
+ standby version 2
+ standby 60 ip 10.1.60.1
+ standby 60 priority 110
+ standby 60 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.2 255.255.255.0
+ standby version 2
+ standby 99 ip 10.1.99.1
+ standby 99 priority 110
+ standby 99 preempt
+ no shutdown
+end
+copy running-config startup-config
+```
+> ✅ MLS1 é **root STP** e **HSRP Active** (priority 110) em todas as VLANs, e a MLS2 é a reserva. Assim o caminho de camada 2 e o gateway coincidem.
+> 🔎 As portas que sobram na MLS (ex.: Gi0/6 em diante) ficam `shutdown` + `switchport access vlan 999`. Ajusta o intervalo ao modelo.
+
+**Verificar:** `show vlan brief`, `show etherchannel summary` (Po1 com flag **SU**), `show interfaces trunk`, `show standby brief` (só fica Active/Standby depois de a MLS2 estar configurada), `show ip interface brief`.
+
+### Passo 3 – Confirmar o DHCP relay da VLAN 40 (Part 7)
+```
+show running-config interface Vlan40
+! tem de ter: ip helper-address 10.1.10.10   (se não tiver:)
+configure terminal
+interface Vlan40
+ ip helper-address 10.1.10.10
+end
+```
+> 🔎 **P7** A VLAN 40 de Zagreb já vem do SRWE.
+
+### Passo 4 – OSPF (Part 5)
+```
+configure terminal
+ip routing
+router ospf 100
+ router-id 4.4.4.4
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ network 10.1.255.2 0.0.0.0 area 0
+ network 10.1.5.2 0.0.0.0 area 0
+ network 10.1.10.2 0.0.0.0 area 0
+ network 10.1.20.2 0.0.0.0 area 0
+ network 10.1.30.2 0.0.0.0 area 0
+ network 10.1.40.2 0.0.0.0 area 0
+ network 10.1.50.2 0.0.0.0 area 0
+ network 10.1.60.2 0.0.0.0 area 0
+ ! se existir VLAN de gestão:
+ network 10.1.99.2 0.0.0.0 area 0
+end
+show ip ospf neighbor
+```
+**Só depois de FULL com o RT1-Zg** (com a base v3 não há estáticas, por isso salta este bloco):
+```
+configure terminal
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 10.1.255.1
+end
+show ip route
+```
+> 🔎 **P4** Gig0/1 é uma porta L3 (`no switchport`). · ✅ Usam-se os IPs **reais** das SVIs, não o IP virtual HSRP.
+
+### Passo 5 – Comandos comuns (NTP → `10.1.255.1`)
+```
+configure terminal
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+service timestamps log datetime msec localtime show-timezone
+service timestamps debug datetime msec localtime show-timezone
+ntp server 10.1.255.1
+!
+ip access-list standard SNMP-SRV1
+ permit host 10.1.10.20
+ deny any log
+exit
+snmp-server community cisco RO SNMP-SRV1
+snmp-server location Zagreb-HQ
+snmp-server contact admin@croatia.local
+snmp-server enable traps
+snmp-server host 10.1.10.20 version 2c cisco
+logging host 10.1.10.20
+logging trap informational
+logging on
+!
+ip access-list standard SSH-ADMIN-STAFF
+ 10 permit 10.1.20.0 0.0.0.255
+ 20 permit 10.1.30.0 0.0.0.255
+ 30 permit 10.2.30.0 0.0.0.255
+ 40 permit 10.3.30.0 0.0.0.255
+ 100 deny any log
+exit
+line vty 0 15
+ transport input ssh
+ login local
+ access-class SSH-ADMIN-STAFF in
+end
+```
+
+### Passo 6 – ACLs GUEST e VoIP (Part 10a/b)
+```
+configure terminal
+ip access-list extended GUEST-IN
+ remark DHCP e DNS
+ permit udp any any eq bootps
+ permit udp any any eq domain
+ remark Bloquear redes internas
+ deny ip any 10.1.0.0 0.0.255.255
+ deny ip any 10.2.0.0 0.0.255.255
+ deny ip any 10.3.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip any any
+exit
+ip access-list extended VOIP-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark HSRP entre MLS1 e MLS2 (v1 e v2)
+ permit udp any host 224.0.0.2 eq 1985
+ permit udp any host 224.0.0.102 eq 1985
+ remark So redes internas
+ permit ip any 10.1.0.0 0.0.255.255
+ permit ip any 10.2.0.0 0.0.255.255
+ permit ip any 10.3.0.0 0.0.255.255
+ permit ip any 10.0.0.0 0.0.0.15
+ deny ip any any log
+exit
+interface Vlan60
+ ip access-group GUEST-IN in
+interface Vlan40
+ ip access-group VOIP-IN in
+end
+show standby brief
+```
+> ⚠️ **E16** Sem as linhas HSRP, a `VOIP-IN` bloqueava as mensagens HSRP da outra MLS e ficavam **as duas Active** na VLAN 40. No `show standby brief`, a VLAN 40 tem de mostrar uma Active e uma Standby.
+
+### Passo 7 – Verificação final e guardar
+```
+show ip ospf neighbor
+show ip route
+show standby brief
+show ntp associations
+show access-lists
+copy running-config startup-config
+```
+
+---
+
+## 5. MLS2-Zg – passo a passo
+
+Igual à MLS1-Zg, com estas diferenças:
+
+### Passo 1 – Limpar
+Igual ao da MLS1.
+
+### Passo 2 – Configuração base (Part 2 – plano v3)
+Usa os blocos **2a, 2b e 2c da MLS1**, com estas trocas:
+
+| Onde | MLS1-Zg | MLS2-Zg |
+|---|---|---|
+| `hostname` | MLS1-Zg | **MLS2-Zg** |
+| STP | `root primary` | **`root secondary`** |
+| Gig0/1 (link ao RT1) | `description Link to RT1-Zg Gig0/0` · `10.1.255.2` | **`description Link to RT1-Zg Gig0/1` · `ip address 10.1.255.6 255.255.255.252`** |
+| Gig0/2-3 / Po1 | to MLS2-Zg | **to MLS1-Zg** |
+| Gig0/4 | Trunk to SW2-Zg Gig0/1 | **Trunk to SW1-Zg Gig0/1** |
+| Gig0/5 | Trunk to SW1-Zg Gig0/2 | **Trunk to SW2-Zg Gig0/2** |
+| IP de cada SVI | 10.1.**x**.2 | **10.1.x.3** |
+| `standby x priority` | 110 | **100** (mantém `standby x preempt`) |
+
+Exemplo de uma SVI na MLS2:
+```
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.3 255.255.255.0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 priority 100
+ standby 20 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+```
+**Verificar:** `show standby brief`. A MLS1 tem de estar **Active** e a MLS2 **Standby** em todas as VLANs.
+
+### Passo 3 – Confirmar o helper da VLAN 40
+Igual ao da MLS1.
+
+### Passo 4 – OSPF (Part 5)
+```
+configure terminal
+ip routing
+router ospf 100
+ router-id 5.5.5.5
+ passive-interface default
+ no passive-interface GigabitEthernet0/1
+ network 10.1.255.6 0.0.0.0 area 0
+ network 10.1.5.3 0.0.0.0 area 0
+ network 10.1.10.3 0.0.0.0 area 0
+ network 10.1.20.3 0.0.0.0 area 0
+ network 10.1.30.3 0.0.0.0 area 0
+ network 10.1.40.3 0.0.0.0 area 0
+ network 10.1.50.3 0.0.0.0 area 0
+ network 10.1.60.3 0.0.0.0 area 0
+ ! se existir VLAN de gestão:
+ network 10.1.99.3 0.0.0.0 area 0
+end
+show ip ospf neighbor
+```
+**Só depois de FULL com o RT1-Zg** (com a base v3 não há estáticas, por isso salta este bloco):
+```
+configure terminal
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 10.1.255.5
+end
+```
+
+### Passo 5 – Comandos comuns (NTP → `10.1.255.5`)
+É o bloco do passo 5 da MLS1, trocando **apenas** a linha do NTP:
+```
+ntp server 10.1.255.5
+```
+
+### Passo 6 – ACLs GUEST e VoIP
+É **exatamente** o bloco do passo 6 da MLS1 (as duas MLS têm as mesmas ACLs).
+
+### Passo 7 – Verificação final e guardar
+Igual ao da MLS1.
+
+---
+
+## 6. SW1-Zg – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+```
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+show sdm prefer
+```
+
+### Passo 2 – Configuração base (Part 2 – plano v3)
+> Se tiveres a config do SRWE, cola-a em vez deste bloco (e usa os ficheiros v2).
+```
+enable
+configure terminal
+hostname SW1-Zg
+no ip domain-lookup
+ip domain-name croatia.local
+enable secret <ENABLE_PASSWORD>
+username admin privilege 15 secret <PASSWORD>
+service password-encryption
+banner motd #Acesso restrito a pessoal autorizado#
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line console 0
+ logging synchronous
+ login local
+line vty 0 15
+ transport input ssh
+ login local
+exit
+!
+spanning-tree mode rapid-pvst
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name BLACKHOLE
+exit
+!
+interface GigabitEthernet0/2
+ description Trunk to MLS1-Zg Gig0/5
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+interface GigabitEthernet0/1
+ description Trunk to MLS2-Zg Gig0/4
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+!
+interface FastEthernet0/1
+ description DHCP-Server / CUCME
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface FastEthernet0/2
+ description Server 1 (LibreNMS / Syslog / SNMP)
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface FastEthernet0/10
+ description PCA (ADMIN) + IP Phone 1001
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface range FastEthernet0/3 - 9 , FastEthernet0/11 - 24
+ description Unused
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.11 255.255.255.0
+ no shutdown
+exit
+ip default-gateway 10.1.99.1
+end
+copy running-config startup-config
+```
+> ✅ Portas não usadas em `shutdown` numa VLAN "buraco negro" (999); `portfast` + `bpduguard` só nas portas de acesso.
+> 🔎 Se a `mls qos trust cos` der erro, faz antes `mls qos` em modo global (ou ignora a linha, no 2960 com o QoS desligado).
+
+### Passo 3 – Confirmar as portas (vêm do SRWE)
+```
+configure terminal
+interface FastEthernet0/1
+ description DHCP-Server / CUCME
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+interface FastEthernet0/2
+ description Server 1 (LibreNMS / Syslog / SNMP)
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+interface FastEthernet0/10
+ description PCA (ADMIN) + IP Phone 1001
+ switchport mode access
+ switchport access vlan 20
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+end
+show interfaces trunk
+show vlan brief
+```
+> 🔎 **P2** DHCP-Server na Fa0/1, Server 1 na Fa0/2 e PCA na VLAN 20 (lido do desenho). ✅ A VLAN 40 tem de estar permitida nos trunks para as MLS.
+
+### Passo 4 – Comandos comuns (NTP → `10.1.255.1`)
+É o bloco do passo 5 da MLS1-Zg, tal como está (o NTP também é `10.1.255.1`).
+
+### Passo 5 – Guardar
+```
+show ntp associations
+copy running-config startup-config
+```
+
+---
+
+## 7. SW2-Zg – passo a passo
+
+### Passo 1 – Limpar
+Igual ao do SW1-Zg.
+
+### Passo 2 – Configuração base (Part 2 – plano v3)
+Usa a **base comum e as VLANs do SW1-Zg** (de `enable` até `name BLACKHOLE` / `exit`) com `hostname SW2-Zg`, e depois:
+```
+interface GigabitEthernet0/1
+ description Trunk to MLS1-Zg Gig0/4
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+interface GigabitEthernet0/2
+ description Trunk to MLS2-Zg Gig0/5
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+!
+interface FastEthernet0/20
+ description PCB (STAFF) + IP Phone 1002
+ switchport mode access
+ switchport access vlan 30
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface FastEthernet0/21
+ description AP1-Zg (Local mode)
+ switchport mode access
+ switchport access vlan 5
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+interface FastEthernet0/23
+ description WLC1-Zg port 1
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 10,50,60
+ spanning-tree portfast trunk
+ no shutdown
+interface range FastEthernet0/1 - 19 , FastEthernet0/22 , FastEthernet0/24
+ description Unused
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.12 255.255.255.0
+ no shutdown
+exit
+ip default-gateway 10.1.99.1
+end
+copy running-config startup-config
+```
+> 🔎 **P8** O AP1-Zg funciona em modo **Local**: o tráfego wireless vai pelo CAPWAP até ao WLC, e o WLC entrega-o nas VLAN 50/60 pelo trunk da Fa0/23. Por isso a porta do AP é access VLAN 5.
+
+### Passo 3 – Confirmar as portas
+```
+configure terminal
+interface FastEthernet0/20
+ description PCB (STAFF) + IP Phone 1002
+ switchport mode access
+ switchport access vlan 30
+ switchport voice vlan 40
+ mls qos trust cos
+ spanning-tree portfast
+end
+show interfaces status
+show interfaces trunk
+```
+> 🔎 **P2** AP1-Zg na Fa0/21 (VLAN 5) e WLC na Fa0/23 (trunk) ficam como no SRWE.
+
+### Passo 4 – Comandos comuns (NTP → `10.1.255.5`)
+É o bloco do passo 5 da MLS1-Zg, com `ntp server 10.1.255.5`.
+
+### Passo 5 – Guardar
+`copy running-config startup-config`
+
+---
+
+## 8. DHCP-Server (CUCME) – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+```
+enable
+erase startup-config
+reload
+```
+
+### Passo 2 – Configuração base + pools DHCP (Part 2 – plano v3)
+> Se tiveres a config do SRWE, cola-a em vez deste bloco (e usa os ficheiros v2).
+```
+enable
+configure terminal
+hostname DHCP-Server
+no ip domain-lookup
+ip domain-name croatia.local
+enable secret <ENABLE_PASSWORD>
+username admin privilege 15 secret <PASSWORD>
+service password-encryption
+banner motd #Acesso restrito a pessoal autorizado#
+line console 0
+ logging synchronous
+ login local
+exit
+!
+interface GigabitEthernet0/0
+ description Link to SW1-Zg Fa0/1 (VLAN 10)
+ ip address 10.1.10.10 255.255.255.0
+ no shutdown
+exit
+ip route 0.0.0.0 0.0.0.0 10.1.10.1
+!
+ip dhcp excluded-address 10.1.5.1 10.1.5.10
+ip dhcp excluded-address 10.1.20.1 10.1.20.10
+ip dhcp excluded-address 10.1.30.1 10.1.30.10
+ip dhcp excluded-address 10.1.50.1 10.1.50.10
+ip dhcp excluded-address 10.1.60.1 10.1.60.10
+!
+ip dhcp pool AP-ZG
+ network 10.1.5.0 255.255.255.0
+ default-router 10.1.5.1
+ option 43 hex f1040a010a1e
+ip dhcp pool ADMIN-ZG
+ network 10.1.20.0 255.255.255.0
+ default-router 10.1.20.1
+ dns-server 8.8.8.8
+ip dhcp pool STAFF-ZG
+ network 10.1.30.0 255.255.255.0
+ default-router 10.1.30.1
+ dns-server 8.8.8.8
+ip dhcp pool WIRELESS-ZG
+ network 10.1.50.0 255.255.255.0
+ default-router 10.1.50.1
+ dns-server 8.8.8.8
+ip dhcp pool GUEST-ZG
+ network 10.1.60.0 255.255.255.0
+ default-router 10.1.60.1
+ dns-server 8.8.8.8
+end
+copy running-config startup-config
+```
+> ✅ Os primeiros 10 IPs de cada rede ficam reservados para gateways (HSRP .1, MLS .2/.3) e equipamentos com IP fixo (ex.: interfaces do WLC .4).
+> ✅ **Option 43** = IP do WLC (10.1.10.30) em hexadecimal: `f1 04` (tipo e comprimento) + `0a 01 0a 1e`. É assim que os APs descobrem o WLC.
+> O pool **VOICE** (VLAN 40) fica para o passo 5 (CUCME). O SSH é ativado no passo 4.
+
+### Passo 3 – Confirmar a rota por defeito (NÃO remover na Part 5)
+```
+show running-config | include ip route
+! tem de existir:  ip route 0.0.0.0 0.0.0.0 10.1.10.1   (se não existir:)
+configure terminal
+ip route 0.0.0.0 0.0.0.0 10.1.10.1
+end
+```
+> ⚠️ **E13** O DHCP-Server não corre OSPF. Sem esta rota não responde ao port forwarding nem às outras cidades.
+
+### Passo 4 – HTTP / HTTPS / SSH (Part 6d)
+```
+configure terminal
+ip domain-name croatia.local
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+username admin privilege 15 secret <PASSWORD>
+ip http server
+ip http secure-server
+ip http authentication local
+line vty 0 15
+ transport input ssh
+ login local
+end
+```
+
+### Passo 5 – Telefonia CUCME (Part 7)
+```
+copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
+!
+configure terminal
+tftp-server flash:CP7912080004SCCP080108A.sbin
+ip dhcp excluded-address 10.1.40.1
+ip dhcp excluded-address 10.1.40.2
+ip dhcp excluded-address 10.1.40.3
+ip dhcp pool VOICE
+ network 10.1.40.0 255.255.255.0
+ default-router 10.1.40.1
+ dns-server 8.8.8.8
+ option 150 ip 10.1.10.10
+ lease 7
+exit
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 10.1.10.10 port 2000
+ system message CROATIA - ZAGREB HQ
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+ephone-dn 1
+ number 1001
+ephone-dn 2
+ number 1002
+end
+```
+Ligar os telefones, ver os MACs com `show ephone` (aparecem como *unregistered*) e completar:
+```
+configure terminal
+ephone 1
+ mac-address <MAC_TEL_1001>
+ type 7912
+ button 1:1
+ephone 2
+ mac-address <MAC_TEL_1002>
+ type 7912
+ button 1:2
+!
+dial-peer voice 2000 voip
+ description OUTGOING CALLS PULA
+ destination-pattern 2...
+ session-target ipv4:10.2.40.1
+exit
+dial-peer voice 3000 voip
+ description OUTGOING CALLS SPLIT
+ destination-pattern 3...
+ session-target ipv4:10.3.40.1
+exit
+telephony-service
+ create cnf-files
+end
+```
+**Verificar:** `show ephone registered`, `show ip dhcp binding`, `show dial-peer voice summary`; ligar 1001 → 1002 e 1001 → 2001 / 3001.
+> ⚠️ **E7** Em Zagreb o CME não é o gateway da VLAN 40, por isso `default-router` = `10.1.40.1` e `option 150` / `ip source-address` = `10.1.10.10`.
+> ⚠️ **E8/E9/E11** 2 dial-peers, `tftp-server` acrescentado, `lease 7`. · ✅ Exclui também os IPs reais das duas MLS.
+> 🔎 Se o SRWE já tinha um pool para a VLAN 40, acrescenta só `option 150` a esse pool. Se o `load` falhar, tira a extensão `.sbin`.
+
+### Passo 6 – Testar o port forwarding (Part 6e) – ANTES das ACLs
+A partir de um PC na rede ISEP ACADEMY: abrir `http://<PUB_ZG>` e `https://<PUB_ZG>`, e fazer `ssh admin@<PUB_ZG>`.
+
+### Passo 7 – Comandos comuns (NTP → `10.1.255.1`) + exceção de SSH da ISEP
+É o bloco do passo 5 da MLS1-Zg (NTP `10.1.255.1`), e **depois**:
+```
+configure terminal
+ip access-list standard SSH-ADMIN-STAFF
+ remark ISEP ACADEMY - so para o port forwarding da Part 6
+ 50 permit <ISEP_NET> <ISEP_WC>
+end
+show access-lists SSH-ADMIN-STAFF
+```
+> ⚠️ **E5** A Parte 6e (SSH de fora) e a 10d (SSH só de ADMIN/STAFF) contradizem-se, porque o NAT estático não muda a origem. Exceção **só** para a rede da ISEP e **só** neste equipamento (não `permit any`). 🔎 **P14** Confirma `<ISEP_NET>`.
+> Repete o teste do passo 6: o `ssh admin@<PUB_ZG>` tem de continuar a funcionar.
+
+### Passo 8 – Guardar
+`copy running-config startup-config`
+
+---
+
+## 9. WLC1-Zg – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+CLI: `clear config` → `reset system` (ou "Recover-Config" no boot).
+
+### Passo 1b – Configuração base (Part 2 – plano v3)
+**Assistente inicial (consola):**
+
+| Pergunta | Resposta |
+|---|---|
+| System Name | `WLC1-Zg` |
+| Administrative user / password | `admin` / `<PASSWORD>` |
+| Management Interface IP / Netmask / Gateway | `10.1.10.30` / `255.255.255.0` / `10.1.10.1` |
+| Management Interface VLAN | `10` |
+| Management Interface Port | `1` |
+| Management Interface DHCP Server | `10.1.10.10` |
+| Virtual Gateway IP | `192.0.2.1` |
+| Mobility / RF Group Name | `CROATIA` |
+| Network Name (SSID) | `WIRELESS` (é reconfigurado abaixo) |
+| Country / NTP | `HR` (ou `PT`) / o NTP é configurado no passo 2 |
+
+**Depois, na CLI (interfaces das VLAN 50/60 e as duas redes wireless):**
+```
+config interface create wireless 50
+config interface address dynamic-interface wireless 10.1.50.4 255.255.255.0 10.1.50.1
+config interface port wireless 1
+config interface dhcp dynamic-interface wireless primary 10.1.10.10
+config interface create guest 60
+config interface address dynamic-interface guest 10.1.60.4 255.255.255.0 10.1.60.1
+config interface port guest 1
+config interface dhcp dynamic-interface guest primary 10.1.10.10
+!
+config wlan disable 1
+config wlan delete 1
+config wlan create 1 WIRELESS WIRELESS
+config wlan interface 1 wireless
+config wlan security wpa akm psk set-key ascii <WIFI_KEY> 1
+config wlan security wpa akm psk enable 1
+config wlan security wpa akm 802.1x disable 1
+config wlan flexconnect local-switching 1 enable
+config wlan enable 1
+!
+config wlan create 2 GUEST GUEST
+config wlan interface 2 guest
+config wlan security wpa akm psk set-key ascii <WIFI_GUEST_KEY> 2
+config wlan security wpa akm psk enable 2
+config wlan security wpa akm 802.1x disable 2
+config wlan flexconnect local-switching 2 enable
+config wlan enable 2
+save config
+```
+> ✅ WPA2-PSK nas duas redes. O `local-switching` só tem efeito nos APs em FlexConnect (Pula e Split): lá o tráfego sai diretamente na VLAN 50/60 da filial, sem passar pelo túnel.
+> 🔎 Os nomes WIRELESS / GUEST e as chaves `<WIFI_KEY>` / `<WIFI_GUEST_KEY>` são presumidos. Usa os do SRWE, se existirem.
+
+**Depois de o AP1-Pl e o AP1-St aparecerem em `show ap summary` (modo FlexConnect + VLANs das filiais):**
+```
+config ap disable AP1-Pl
+config ap mode flexconnect AP1-Pl
+config ap flexconnect vlan enable AP1-Pl
+config ap flexconnect vlan native 5 AP1-Pl
+config ap flexconnect vlan wlan 1 50 AP1-Pl
+config ap flexconnect vlan wlan 2 60 AP1-Pl
+config ap enable AP1-Pl
+!
+config ap disable AP1-St
+config ap mode flexconnect AP1-St
+config ap flexconnect vlan enable AP1-St
+config ap flexconnect vlan native 5 AP1-St
+config ap flexconnect vlan wlan 1 50 AP1-St
+config ap flexconnect vlan wlan 2 60 AP1-St
+config ap enable AP1-St
+save config
+```
+> 🔎 O nome de cada AP em `show ap summary` pode ser o nome por defeito (ex.: `APxxxx.xxxx.xxxx`). Muda-o primeiro com `config ap name AP1-Pl <nome-atual>`. Mudar o modo faz o AP reiniciar.
+
+### Passo 2 – SNMP, Syslog e NTP (Parts 8/9/10c)
+```
+config snmp version v2c enable
+config snmp community delete public
+config snmp community delete private
+config snmp community create cisco
+config snmp community accessmode ro cisco
+config snmp community ipaddr 10.1.10.20 255.255.255.255 cisco
+config snmp community mode enable cisco
+config syslog 10.1.10.20
+config logging syslog level informational
+config time ntp server 1 10.1.255.5
+save config
+```
+
+### Passo 3 – Verificar
+```
+show snmpcommunity
+show logging
+show time
+show ap summary
+```
+> 🔎 **P8** Os 3 APs (Zagreb, Pula, Split) têm de aparecer *Registered*. Os de Pula e Split em **FlexConnect**, para os SSID saírem nas VLAN 50/60 de cada filial.
+
+---
+
+## 10. AP1-Zg – passo a passo
+
+### Passo 1 – Limpar (Part 1)
+```
+debug capwap console cli
+! password por defeito: Cisco
+clear capwap private-config
+reload
+```
+(ou segurar o botão MODE ao ligar)
+
+### Passo 2 – Confirmar no WLC
+`show ap summary`: o AP1-Zg tem de estar registado. A hora vem do WLC (Part 8).
+
+---
+
+## 11. Server 1 – LibreNMS (Part 9c)
+
+1. VirtualBox → importar a OVA do LibreNMS (https://docs.librenms.org/Installation/Images/).
+2. Placa da VM em **Bridged Adapter** na placa ligada ao SW1-Zg Fa0/2. **IP da VM = `10.1.10.20`**, gateway `10.1.10.1`.
+3. UI → **Devices → Add Device**, para cada equipamento: IP de gestão, SNMP v2c, community `cisco`.
+4. Syslog: `$config['enable_syslog'] = 1;` + rsyslog conforme https://docs.librenms.org/Extensions/Syslog/.
+5. Testar: fazer `shutdown` / `no shutdown` numa porta livre de um switch e ver a mensagem em *Overview → Syslog*.
+
+> ⚠️ **E15** A VM tem de ficar com o IP do Server 1. Senão, as ACLs SNMP e o `logging host` apontam para o sítio errado. 🔎 **P15**
+
+---
+
+## 12. PC ADMIN – Ansible em WSL (Part 11, extra)
+
+> O PC tem de estar em ADMIN ou STAFF, por causa da ACL de SSH.
+
+PowerShell (como administrador): `wsl --install -d Ubuntu`. Depois, no Ubuntu:
+```bash
+sudo apt update && sudo apt install -y ansible python3-paramiko
+ansible-galaxy collection install cisco.ios
+mkdir -p ~/ensa-backup && cd ~/ensa-backup
+```
+`inventory.ini`
+```ini
+[routers]
+RT1-Zg ansible_host=10.1.255.1
+RT1-Pl ansible_host=10.0.0.2
+RT1-St ansible_host=10.0.0.6
+DHCP-SRV ansible_host=10.1.10.10
+
+[switches]
+MLS1-Zg ansible_host=10.1.99.2
+MLS2-Zg ansible_host=10.1.99.3
+SW1-Zg ansible_host=10.1.99.11
+SW2-Zg ansible_host=10.1.99.12
+SW1-Pl ansible_host=10.2.99.11
+SW1-St ansible_host=10.3.99.11
+
+[cisco:children]
+routers
+switches
+
+[cisco:vars]
+ansible_connection=ansible.netcommon.network_cli
+ansible_network_os=cisco.ios.ios
+ansible_user=admin
+ansible_password=<PASSWORD>
+ansible_become=yes
+ansible_become_method=enable
+ansible_become_password=<ENABLE_PASSWORD>
+```
+`backup.yml`
+```yaml
+- name: Backup das configurações dos equipamentos intermédios
+  hosts: cisco
+  gather_facts: no
+  tasks:
+    - name: Guardar running-config
+      cisco.ios.ios_config:
+        backup: yes
+        backup_options:
+          dir_path: ./backups
+          filename: "{{ inventory_hostname }}.cfg"
+```
+```bash
+ansible-playbook -i inventory.ini backup.yml
+ls backups/
+```
+> Se o SSH der erro de algoritmo, acrescenta em `~/.ssh/config`: `KexAlgorithms +diffie-hellman-group14-sha1` e `HostKeyAlgorithms +ssh-rsa`. 🔎 **P17** O WLC fica de fora (não é IOS).
+
+---
+
+## 13. Testes finais de Zagreb
+
+| Teste | De → Para | Resultado esperado |
+|---|---|---|
+| Túneis | RT1-Zg → 10.0.0.2 / 10.0.0.6 | OK |
+| Conectividade | PCA → PCC (Pula) / PCD (Split) | OK |
+| Internet | PCA → 8.8.8.8 | OK |
+| GUEST | portátil GUEST → 8.8.8.8 / → `10.1.10.10` | OK / falha |
+| VoIP | VLAN 40 → Internet / chamada 1001 → 2001 | falha / OK |
+| SSH | PCA (ADMIN) ou PCB (STAFF) → MLS1 / portátil GUEST → MLS1 | OK / recusado |
+| Port forwarding | PC ISEP → `http(s)://<PUB_ZG>`, `ssh admin@<PUB_ZG>` | OK |
+| HSRP | `show standby brief` nas MLS | 1 Active + 1 Standby por VLAN |
+| NTP | `show ntp associations` em todos | `*` sincronizado |
+| SNMP/Syslog | LibreNMS | todos os equipamentos visíveis e com logs |

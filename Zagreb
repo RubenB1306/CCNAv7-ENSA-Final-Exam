@@ -1,18 +1,33 @@
 # Zagreb – HQ
 
-Equipamentos: **RT1-Zg**, **MLS1-Zg**, **MLS2-Zg**, **SW1-Zg**, **SW2-Zg**, **DHCP-Server** (CUCME), **WLC**.
-Placeholders e parâmetros: ver o [`README.md`](../README.md) da raiz.
-Comandos comuns (fuso horário, NTP, SNMP, Syslog e ACL de SSH): secção 6 do README da raiz, a aplicar em todos.
+Devices: **RT1-Zg**, **MLS1-Zg**, **MLS2-Zg**, **SW1-Zg**, **SW2-Zg**, **DHCP-Server** (CUCME), **WLC**.
+Addressing and parameters: root [`README.md`](../README.md). Only `<PUB_xx>` (DHCP IPs of the Gig0/2 interfaces) and the phones' MAC addresses still need filling in.
+Common commands (time zone, NTP, SNMP, Syslog and SSH ACL): section 6 of the root README, to apply on every device.
 
-> Lembrete (equipamento físico): nas MLS as interfaces podem ser `FastEthernet0/X` em vez de `GigabitEthernet`. Ajusta os nomes ao `show ip interface brief`.
+> Reminder (physical equipment): on the MLS the interfaces may be `FastEthernet0/X` instead of `GigabitEthernet`. Adjust the names to match `show ip interface brief`.
 
 ---
 
 ## RT1-Zg
 
-### Part 3 – Interface para a Internet (DHCP)
+### Part 2 – Base configuration (RT1-Zg)
 
-O endereço antigo da Gig0/2 (ligação entre locais no SRWE) deixa de ser usado. A sub-rede passa para os túneis.
+First apply the common base (root README, section 6) with `hostname RT1-Zg`. In that block, replace the `ntp server` line with the one from Part 8 below.
+
+```
+configure terminal
+interface GigabitEthernet0/0
+ description Link to MLS1-Zg Gig0/1
+ ip address 10.1.255.1 255.255.255.252
+ no shutdown
+interface GigabitEthernet0/1
+ description Link to MLS2-Zg Gig0/1
+ ip address 10.1.255.5 255.255.255.252
+ no shutdown
+end
+```
+
+### Part 3 – Internet interface (DHCP)
 
 ```
 configure terminal
@@ -27,13 +42,13 @@ show ip interface brief
 show dhcp lease
 ```
 
-Anotar o IP recebido (`<PUB_ZG>`) e o gateway (`<GW_ISP_ZG>`).
+Write down the IP received (`<PUB_ZG>`). Pula and Split use this IP for their tunnel and crypto map.
 
 ### Part 4 – IPSec VPN (GRE over IPSec)
 
 ```
 configure terminal
-! ---- ISAKMP (fase 1) ----
+! ---- ISAKMP (phase 1) ----
 crypto isakmp policy 100
  encryption aes 128
  hash sha
@@ -43,11 +58,11 @@ exit
 crypto isakmp key z4gr3bPvl4 address <PUB_PL>
 crypto isakmp key z4gr3b$pl1t address <PUB_ST>
 !
-! ---- IPSec (fase 2) ----
+! ---- IPSec (phase 2) ----
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
 exit
 !
-! ---- Tráfego a cifrar (GRE entre IPs públicos) ----
+! ---- Traffic to encrypt (GRE between public IPs) ----
 ip access-list extended VPN-ZG-PL
  permit gre host <PUB_ZG> host <PUB_PL>
  deny ip any any
@@ -71,7 +86,7 @@ crypto map CROATIA 20 ipsec-isakmp
  match address VPN-ZG-ST
 exit
 !
-! ---- Túneis ----
+! ---- Tunnels ----
 interface Tunnel0
  description VPN Zagreb-Pula
  ip address 10.0.0.1 255.255.255.252
@@ -95,42 +110,41 @@ exit
 end
 ```
 
-> A versão do Annex 1 usa `esp-3des`. O enunciado pede **AES 128**, por isso é `esp-aes 128 esp-sha-hmac`.
+> The Annex 1 template uses `esp-3des`. The assignment requires **AES 128**, so it is `esp-aes 128 esp-sha-hmac`.
 
 ### Part 5 – Routing (OSPF 100)
 
 ```
 configure terminal
-! ---- Remover rotas estáticas do SRWE (ver quais existem) ----
+! Part 5c: make sure no old static routes are left
 do show running-config | include ip route
-! no ip route <REDE> <MASK> <NEXT-HOP>     <- repetir para cada uma
 !
-! ---- Rota por defeito para o gateway recebido por DHCP ----
-ip route 0.0.0.0 0.0.0.0 <GW_ISP_ZG>
+! Part 5d: default route to the gateway received via DHCP
+ip route 0.0.0.0 0.0.0.0 dhcp
 !
 ! ---- OSPF ----
 router ospf 100
  router-id 1.1.1.1
  network 10.0.0.1 0.0.0.0 area 0
  network 10.0.0.5 0.0.0.0 area 0
- network <ZG_RT1_G00> 0.0.0.0 area 0
- network <ZG_RT1_G01> 0.0.0.0 area 0
+ network 10.1.255.1 0.0.0.0 area 0
+ network 10.1.255.5 0.0.0.0 area 0
  default-information originate
 exit
 end
 ```
 
-> Alternativa sem placeholder: `ip route 0.0.0.0 0.0.0.0 dhcp` (usa o gateway recebido por DHCP).
-> A Gig0/2 **não** entra no OSPF. Se entrasse, os túneis ficavam com *recursive routing*.
+> `ip route 0.0.0.0 0.0.0.0 dhcp` points to the gateway received via DHCP. To check it: `show dhcp lease`.
+> Gig0/2 is **not** added to OSPF. If it were, the tunnels would hit *recursive routing*.
 
-### Part 6 – NAT (dinâmico/PAT + port forwarding)
+### Part 6 – NAT (dynamic/PAT + port forwarding)
 
 ```
 configure terminal
 ip access-list standard NAT-INSIDE
- permit <ZG_SUM_NET> <ZG_SUM_WC>
- permit <PL_SUM_NET> <PL_SUM_WC>
- permit <ST_SUM_NET> <ST_SUM_WC>
+ permit 10.1.0.0 0.0.255.255
+ permit 10.2.0.0 0.0.255.255
+ permit 10.3.0.0 0.0.255.255
  permit 10.0.0.0 0.0.0.15
 exit
 !
@@ -144,27 +158,29 @@ exit
 !
 ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
 !
-! ---- Port forwarding para o DHCP-Server (http, https, ssh) ----
-ip nat inside source static tcp <IP_DHCP_SRV> 80  interface GigabitEthernet0/2 80
-ip nat inside source static tcp <IP_DHCP_SRV> 443 interface GigabitEthernet0/2 443
-ip nat inside source static tcp <IP_DHCP_SRV> 22  interface GigabitEthernet0/2 22
+! ---- Port forwarding to the DHCP-Server (http, https, ssh) ----
+ip nat inside source static tcp 10.1.10.20 80  interface GigabitEthernet0/2 80
+ip nat inside source static tcp 10.1.10.20 443 interface GigabitEthernet0/2 443
+ip nat inside source static tcp 10.1.10.20 22  interface GigabitEthernet0/2 22
 end
 ```
 
-Teste (Part 6e): a partir de um PC na rede ISEP ACADEMY, `http://<PUB_ZG>`, `https://<PUB_ZG>` e `ssh admin@<PUB_ZG>`.
+Test (Part 6e): from a PC on the ISEP ACADEMY network, `http://<PUB_ZG>`, `https://<PUB_ZG>` and `ssh admin@<PUB_ZG>`.
 
-### Part 8 – NTP (servidor da rede)
+### Part 8 – NTP (network time server)
 
 ```
 configure terminal
-ntp server <NTP_EXTERNO> prefer
+ip domain-lookup
+ip name-server 8.8.8.8
+ntp server pt.pool.ntp.org prefer
 ntp update-calendar
-! (opcional, se o NTP externo não estiver acessível no lab)
+! (optional, if the external NTP server is not reachable in the lab)
 ! ntp master 3
 end
 ```
 
-### Verificação RT1-Zg
+### RT1-Zg verification
 
 ```
 show crypto isakmp sa
@@ -183,28 +199,219 @@ ping 10.0.0.6
 
 ## MLS1-Zg / MLS2-Zg
 
+### Part 2 – Base configuration
+
+First apply the common base (root README, section 6) with `hostname MLS1-Zg`/`MLS2-Zg` and `ntp server 10.1.255.1` (MLS1) / `10.1.255.5` (MLS2).
+
+> On the physical equipment the MLS interfaces may be `FastEthernet0/X`. Check with `show ip interface brief` and adjust the names.
+
+**Common to both MLS (VLANs, EtherChannel and trunks)**
+```
+configure terminal
+ip routing
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+exit
+!
+! ---- EtherChannel MLS1 <-> MLS2 ----
+interface range GigabitEthernet0/2 - 3
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ channel-group 1 mode active
+ no shutdown
+exit
+interface Port-channel1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+!
+! ---- Trunks to SW1-Zg and SW2-Zg ----
+interface range GigabitEthernet0/4 - 5
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ no shutdown
+end
+```
+
+**MLS1-Zg (HSRP active, primary root)**
+```
+configure terminal
+spanning-tree mode rapid-pvst
+spanning-tree vlan 5,10,20,30,40,50,60,99 root primary
+!
+interface GigabitEthernet0/1
+ description Link to RT1-Zg Gig0/0
+ no switchport
+ ip address 10.1.255.2 255.255.255.252
+ no shutdown
+!
+interface Vlan5
+ description AP
+ ip address 10.1.5.2 255.255.255.0
+ standby 5 ip 10.1.5.1
+ standby 5 priority 110
+ standby 5 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan10
+ description SERVERS
+ ip address 10.1.10.2 255.255.255.0
+ standby 10 ip 10.1.10.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.2 255.255.255.0
+ standby 20 ip 10.1.20.1
+ standby 20 priority 110
+ standby 20 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan30
+ description STAFF
+ ip address 10.1.30.2 255.255.255.0
+ standby 30 ip 10.1.30.1
+ standby 30 priority 110
+ standby 30 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan40
+ description VOIP
+ ip address 10.1.40.2 255.255.255.0
+ standby 40 ip 10.1.40.1
+ standby 40 priority 110
+ standby 40 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan50
+ description WIRELESS
+ ip address 10.1.50.2 255.255.255.0
+ standby 50 ip 10.1.50.1
+ standby 50 priority 110
+ standby 50 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan60
+ description GUEST
+ ip address 10.1.60.2 255.255.255.0
+ standby 60 ip 10.1.60.1
+ standby 60 priority 110
+ standby 60 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.2 255.255.255.0
+ standby 99 ip 10.1.99.1
+ standby 99 priority 110
+ standby 99 preempt
+ no shutdown
+end
+```
+
+**MLS2-Zg (HSRP standby, secondary root)**
+```
+configure terminal
+spanning-tree mode rapid-pvst
+spanning-tree vlan 5,10,20,30,40,50,60,99 root secondary
+!
+interface GigabitEthernet0/1
+ description Link to RT1-Zg Gig0/1
+ no switchport
+ ip address 10.1.255.6 255.255.255.252
+ no shutdown
+!
+interface Vlan5
+ description AP
+ ip address 10.1.5.3 255.255.255.0
+ standby 5 ip 10.1.5.1
+ standby 5 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan10
+ description SERVERS
+ ip address 10.1.10.3 255.255.255.0
+ standby 10 ip 10.1.10.1
+ standby 10 preempt
+ no shutdown
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.3 255.255.255.0
+ standby 20 ip 10.1.20.1
+ standby 20 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan30
+ description STAFF
+ ip address 10.1.30.3 255.255.255.0
+ standby 30 ip 10.1.30.1
+ standby 30 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan40
+ description VOIP
+ ip address 10.1.40.3 255.255.255.0
+ standby 40 ip 10.1.40.1
+ standby 40 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan50
+ description WIRELESS
+ ip address 10.1.50.3 255.255.255.0
+ standby 50 ip 10.1.50.1
+ standby 50 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan60
+ description GUEST
+ ip address 10.1.60.3 255.255.255.0
+ standby 60 ip 10.1.60.1
+ standby 60 preempt
+ ip helper-address 10.1.10.20
+ no shutdown
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.3 255.255.255.0
+ standby 99 ip 10.1.99.1
+ standby 99 preempt
+ no shutdown
+end
+```
+
 ### Part 5 – Routing (OSPF 100)
 
 **MLS1-Zg**
 ```
 configure terminal
-ip routing
-! ---- remover estáticas do SRWE ----
 do show running-config | include ip route
-! no ip route 0.0.0.0 0.0.0.0 <ZG_RT1_G00>
 !
 router ospf 100
  router-id 4.4.4.4
  passive-interface default
  no passive-interface GigabitEthernet0/1
- network <ZG_MLS1_UP> 0.0.0.0 area 0
- network <ZG_V5_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V10_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V20_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V30_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V40_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V50_GW_MLS1> 0.0.0.0 area 0
- network <ZG_V60_GW_MLS1> 0.0.0.0 area 0
+ network 10.1.255.2 0.0.0.0 area 0
+ network 10.1.5.2 0.0.0.0 area 0
+ network 10.1.10.2 0.0.0.0 area 0
+ network 10.1.20.2 0.0.0.0 area 0
+ network 10.1.30.2 0.0.0.0 area 0
+ network 10.1.40.2 0.0.0.0 area 0
+ network 10.1.50.2 0.0.0.0 area 0
+ network 10.1.60.2 0.0.0.0 area 0
+ network 10.1.99.2 0.0.0.0 area 0
 exit
 end
 ```
@@ -212,52 +419,51 @@ end
 **MLS2-Zg**
 ```
 configure terminal
-ip routing
 do show running-config | include ip route
-! no ip route 0.0.0.0 0.0.0.0 <ZG_RT1_G01>
 !
 router ospf 100
  router-id 5.5.5.5
  passive-interface default
  no passive-interface GigabitEthernet0/1
- network <ZG_MLS2_UP> 0.0.0.0 area 0
- network <ZG_V5_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V10_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V20_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V30_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V40_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V50_GW_MLS2> 0.0.0.0 area 0
- network <ZG_V60_GW_MLS2> 0.0.0.0 area 0
+ network 10.1.255.6 0.0.0.0 area 0
+ network 10.1.5.3 0.0.0.0 area 0
+ network 10.1.10.3 0.0.0.0 area 0
+ network 10.1.20.3 0.0.0.0 area 0
+ network 10.1.30.3 0.0.0.0 area 0
+ network 10.1.40.3 0.0.0.0 area 0
+ network 10.1.50.3 0.0.0.0 area 0
+ network 10.1.60.3 0.0.0.0 area 0
+ network 10.1.99.3 0.0.0.0 area 0
 exit
 end
 ```
 
-> `<ZG_Vxx_GW_MLSn>` é o IP **real** da SVI em cada MLS (não o IP virtual HSRP, se existir).
+> The `network` statements use each SVI's **real** IP (.2 on MLS1, .3 on MLS2), not the HSRP virtual IP (.1).
 
-### Part 10a/b – GUEST só Internet, VoIP sem Internet (aplicar nas DUAS MLS)
+### Part 10a/b – GUEST Internet only, VoIP no Internet (apply on BOTH MLS)
 
 ```
 configure terminal
 ip access-list extended GUEST-IN
- remark DHCP e DNS
+ remark DHCP and DNS
  permit udp any any eq bootps
  permit udp any any eq domain
- remark Bloquear redes internas da empresa
- deny ip any <ZG_SUM_NET> <ZG_SUM_WC>
- deny ip any <PL_SUM_NET> <PL_SUM_WC>
- deny ip any <ST_SUM_NET> <ST_SUM_WC>
+ remark Block company internal networks
+ deny ip any 10.1.0.0 0.0.255.255
+ deny ip any 10.2.0.0 0.0.255.255
+ deny ip any 10.3.0.0 0.0.255.255
  deny ip any 10.0.0.0 0.0.0.15
- remark Resto = Internet
+ remark Everything else = Internet
  permit ip any any
 exit
 !
 ip access-list extended VOIP-IN
  remark DHCP
  permit udp any any eq bootps
- remark So redes internas (CUCME, telefones dos outros locais)
- permit ip any <ZG_SUM_NET> <ZG_SUM_WC>
- permit ip any <PL_SUM_NET> <PL_SUM_WC>
- permit ip any <ST_SUM_NET> <ST_SUM_WC>
+ remark Internal networks only (CUCME, phones at other sites)
+ permit ip any 10.1.0.0 0.0.255.255
+ permit ip any 10.2.0.0 0.0.255.255
+ permit ip any 10.3.0.0 0.0.255.255
  permit ip any 10.0.0.0 0.0.0.15
  deny ip any any log
 exit
@@ -269,47 +475,187 @@ interface Vlan40
 end
 ```
 
-> As ACLs SNMP-SRV1 e SSH-ADMIN-STAFF (Part 10c/d) estão nos comandos comuns.
+> The SNMP-SRV1 and SSH-ADMIN-STAFF ACLs (Part 10c/d) are in the common commands.
 
 ---
 
-## SW1-Zg / SW2-Zg – Portas de voz (confirmar que vêm do SRWE)
+## SW1-Zg / SW2-Zg
 
-**SW1-Zg** (PCA ADMIN + telefone 1001)
+### Part 2 – Base configuration
+
+First apply the common base (root README, section 6) with `hostname SW1-Zg`/`SW2-Zg` and `ntp server 10.1.255.1` (SW1) / `10.1.255.5` (SW2).
+
+**SW1-Zg** (Server 1, DHCP-Server, PCA ADMIN + phone 1001)
 ```
 configure terminal
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+exit
+!
+interface range GigabitEthernet0/1 - 2
+ description Trunks to MLS2-Zg (Gig0/1) / MLS1-Zg (Gig0/2)
+ switchport mode trunk
+ no shutdown
+!
+interface FastEthernet0/1
+ description Server 1 (Syslog/SNMP)
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+interface FastEthernet0/2
+ description DHCP-Server / CUCME
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+!
 interface FastEthernet0/10
+ description PCA + IP Phone 1001
  switchport mode access
  switchport access vlan 20
  switchport voice vlan 40
  mls qos trust cos
  spanning-tree portfast
+!
+interface Vlan99
+ description Management
+ ip address 10.1.99.11 255.255.255.0
+ no shutdown
+exit
+ip default-gateway 10.1.99.1
 end
+copy running-config startup-config
 ```
 
-**SW2-Zg** (PCB STAFF + telefone 1002)
+> In the topology, Server 1 and the DHCP-Server are both shown connected to an "Fa0/2". Check which ports they use in the lab and adjust (both go in VLAN 10).
+
+**SW2-Zg** (PCB STAFF + phone 1002, AP, WLC)
 ```
 configure terminal
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+exit
+!
+interface range GigabitEthernet0/1 - 2
+ description Trunks to MLS1-Zg (Gig0/1) / MLS2-Zg (Gig0/2)
+ switchport mode trunk
+ no shutdown
+!
 interface FastEthernet0/20
+ description PCB + IP Phone 1002
  switchport mode access
  switchport access vlan 30
  switchport voice vlan 40
  mls qos trust cos
  spanning-tree portfast
+!
+interface FastEthernet0/21
+ description AP1-Zg
+ switchport mode access
+ switchport access vlan 5
+ spanning-tree portfast
+!
+interface FastEthernet0/23
+ description WLC Port 1
+ switchport mode trunk
+ switchport trunk allowed vlan 5,50,60
+ no shutdown
+!
+interface Vlan99
+ description Management
+ ip address 10.1.99.12 255.255.255.0
+ no shutdown
+exit
+ip default-gateway 10.1.99.1
 end
+copy running-config startup-config
 ```
 
 ---
 
-## DHCP-Server (router a emular servidor + CUCME)
+## DHCP-Server (router emulating a server + CUCME)
 
-### Part 6d – Servidores HTTP/HTTPS/SSH
+### Part 2 – Base configuration + Zagreb DHCP
+
+First apply the common base (root README, section 6) with `hostname DHCP-Server` and `ntp server 10.1.255.1`.
+
+```
+configure terminal
+interface GigabitEthernet0/0
+ description VLAN 10 - SERVERS
+ ip address 10.1.10.20 255.255.255.0
+ no shutdown
+exit
+ip route 0.0.0.0 0.0.0.0 10.1.10.1
+!
+ip dhcp excluded-address 10.1.5.1 10.1.5.10
+ip dhcp pool AP
+ network 10.1.5.0 255.255.255.0
+ default-router 10.1.5.1
+ dns-server 8.8.8.8
+ option 43 hex f104.0a01.050a
+exit
+ip dhcp excluded-address 10.1.20.1 10.1.20.10
+ip dhcp pool ADMIN
+ network 10.1.20.0 255.255.255.0
+ default-router 10.1.20.1
+ dns-server 8.8.8.8
+exit
+ip dhcp excluded-address 10.1.30.1 10.1.30.10
+ip dhcp pool STAFF
+ network 10.1.30.0 255.255.255.0
+ default-router 10.1.30.1
+ dns-server 8.8.8.8
+exit
+ip dhcp excluded-address 10.1.50.1 10.1.50.10
+ip dhcp pool WIRELESS
+ network 10.1.50.0 255.255.255.0
+ default-router 10.1.50.1
+ dns-server 8.8.8.8
+exit
+ip dhcp excluded-address 10.1.60.1 10.1.60.10
+ip dhcp pool GUEST
+ network 10.1.60.0 255.255.255.0
+ default-router 10.1.60.1
+ dns-server 8.8.8.8
+exit
+end
+```
+
+> The VLAN 40 pool (VOICE) is in Part 7. `option 43` gives the APs the WLC's IP (10.1.5.10).
+
+### Part 6d – HTTP/HTTPS/SSH servers
 
 ```
 configure terminal
 ip domain-name croatia.local
-crypto key generate rsa general-keys modulus 1024
-username admin privilege 15 secret <PASSWORD>
 ip http server
 ip http secure-server
 ip http authentication local
@@ -320,30 +666,30 @@ line vty 0 15
 end
 ```
 
-> **Conflito Part 6d vs 10d:** a ACL SSH-ADMIN-STAFF nesta máquina bloqueia o SSH vindo de fora (via port forwarding). Para cumprir as duas, acrescenta à ACL do DHCP-Server `permit any` **depois** das linhas ADMIN/STAFF, ou confirma com o professor.
+> **Part 6d vs 10d conflict:** the SSH-ADMIN-STAFF ACL on this device blocks SSH coming from outside (through port forwarding). To meet both, add `permit any` to the DHCP-Server's ACL **after** the ADMIN/STAFF lines, or check with the instructor.
 
 ### Part 7 – Telephony (CUCME Zagreb)
 
 ```
-! ---- Firmware dos telefones (a partir da rede ISEP ACADEMY) ----
+! ---- Phone firmware (from the ISEP ACADEMY network) ----
 copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
 !
 configure terminal
 tftp-server flash:CP7912080004SCCP080108A.sbin
 !
-ip dhcp excluded-address <ZG_V40_GW>
+ip dhcp excluded-address 10.1.40.1 10.1.40.10
 ip dhcp pool VOICE
- network <ZG_V40_NET> <ZG_V40_MASK>
- default-router <ZG_V40_GW>
- dns-server <DNS>
- option 150 ip <IP_DHCP_SRV>
+ network 10.1.40.0 255.255.255.0
+ default-router 10.1.40.1
+ dns-server 8.8.8.8
+ option 150 ip 10.1.10.20
  lease 7
 exit
 !
 telephony-service
  max-ephones 64
  max-dn 128
- ip source-address <IP_DHCP_SRV> port 2000
+ ip source-address 10.1.10.20 port 2000
  system message CROATIA - ZAGREB HQ
  cnf-file location flash:
  load 7912 CP7912080004SCCP080108A.sbin
@@ -364,24 +710,23 @@ ephone 2
  type 7912
  button 1:2
 !
-! ---- Chamadas para as filiais ----
+! ---- Calls to the branches ----
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:<PL_V40_GW>
+ session-target ipv4:10.2.40.1
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:<ST_V40_GW>
+ session-target ipv4:10.3.40.1
 exit
 end
 ```
 
-> Se o SRWE já tinha um pool para a VLAN 40, acrescenta só `option 150 ip <IP_DHCP_SRV>` a esse pool, em vez de criar outro.
-> Se o `load` der erro, experimenta sem a extensão: `load 7912 CP7912080004SCCP080108A`.
+> If `load` returns an error, try it without the extension: `load 7912 CP7912080004SCCP080108A`.
 
-### Verificação
+### Verification
 
 ```
 show telephony-service
@@ -392,7 +737,52 @@ show dial-peer voice summary
 
 ---
 
-## WLC – SNMP, Syslog e NTP (Part 8/9)
+## WLC
+
+### Part 2 – Base configuration
+
+In the **startup wizard** (after `reset system`):
+
+| Prompt | Value |
+|---|---|
+| System Name | WLC-Zg |
+| Management Interface IP / Netmask / Gateway | 10.1.5.10 / 255.255.255.0 / 10.1.5.1 |
+| Management Interface VLAN | 5 |
+| Management Interface Port | 1 |
+| Management Interface DHCP Server | 10.1.10.20 |
+| Username / password | admin / Cisco123 (or whatever the instructor specifies) |
+
+Then, in the CLI:
+
+```
+config interface create wireless 50
+config interface address dynamic-interface wireless 10.1.50.10 255.255.255.0 10.1.50.1
+config interface port wireless 1
+config interface dhcp dynamic-interface wireless primary 10.1.10.20
+config interface create guest 60
+config interface address dynamic-interface guest 10.1.60.10 255.255.255.0 10.1.60.1
+config interface port guest 1
+config interface dhcp dynamic-interface guest primary 10.1.10.20
+!
+config wlan create 1 WIRELESS WIRELESS
+config wlan interface 1 wireless
+config wlan security wpa akm 802.1x disable 1
+config wlan security wpa akm psk set-key ascii Cr0at1a2026 1
+config wlan security wpa akm psk enable 1
+config wlan enable 1
+!
+config wlan create 2 GUEST GUEST
+config wlan interface 2 guest
+config wlan security wpa akm 802.1x disable 2
+config wlan security wpa akm psk set-key ascii Gu3st2026 2
+config wlan security wpa akm psk enable 2
+config wlan enable 2
+save config
+```
+
+> The Pula and Split APs find the WLC through `option 43` in the AP pools. In *local* mode their wireless traffic is sent over CAPWAP to Zagreb, so clients get Zagreb IPs (10.1.50.x / 10.1.60.x). If you want clients to get local IPs (10.2.50.x, 10.3.50.x…), the branch APs have to be in **FlexConnect** mode with local switching (one AP Group per site, as in the previous project).
+
+### Part 8/9 – SNMP, Syslog and NTP
 
 ```
 config snmp version v2c enable
@@ -400,11 +790,11 @@ config snmp community delete public
 config snmp community delete private
 config snmp community create cisco
 config snmp community accessmode ro cisco
-config snmp community ipaddr <IP_SRV1> 255.255.255.255 cisco
+config snmp community ipaddr 10.1.10.10 255.255.255.255 cisco
 config snmp community mode enable cisco
-config syslog <IP_SRV1>
+config syslog 10.1.10.10
 config logging syslog level informational
-config time ntp server 1 <ZG_RT1_G01>
+config time ntp server 1 10.1.255.5
 save config
 ```
 

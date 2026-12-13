@@ -125,13 +125,13 @@ end
 
 ### Part 3 – Internet interface (DHCP)
 
-The SRWE inter-site subinterfaces are removed (their addresses move to the tunnels) and Gig0/2 gets its address from ISEP ACADEMY.
+The SRWE inter-site subinterfaces are removed (their addresses move to the tunnels). In the lab, the link to ISEP ACADEMY is on **Gig0/0** (Gig0/1 goes to the switch), so Gig0/0 gets its address by DHCP. If the router has no Gig0/2, the two `no interface GigabitEthernet0/2.x` lines just return an error: ignore it.
 
 ```
 configure terminal
 no interface GigabitEthernet0/2.103
 no interface GigabitEthernet0/2.203
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  description Internet Connection
  no ip address
  ip address dhcp
@@ -211,7 +211,7 @@ interface Tunnel0
  ipv6 enable
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_ZG>
 exit
 interface Tunnel1
@@ -221,11 +221,11 @@ interface Tunnel1
  ipv6 enable
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0
  tunnel destination <PUB_PL>
 exit
 !
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  crypto map CROATIA
 exit
 end
@@ -312,11 +312,11 @@ interface GigabitEthernet0/1.50
  ip nat inside
 interface GigabitEthernet0/1.60
  ip nat inside
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0
  ip nat outside
 exit
 !
-ip nat inside source list NAT-INSIDE interface GigabitEthernet0/2 overload
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0 overload
 end
 ```
 

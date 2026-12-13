@@ -1,7 +1,7 @@
 # CCNAv7 ENSA – Final Exam (Zagreb · Pula · Split)
 
 Croatian company with its headquarters in **Zagreb (HQ)** and branches in **Pula** and **Split**.
-The ENSA lab continues the SRWE deployment: the SRWE addressing and configuration are kept, and the links between sites become **GRE over IPSec tunnels**. Each RT1 gets its public address via **DHCP from the ISEP ACADEMY network** (Gig0/2).
+The ENSA lab continues the SRWE deployment: the SRWE addressing and configuration are kept, and the links between sites become **GRE over IPSec tunnels**. Each RT1 gets its public address via **DHCP from the ISEP ACADEMY network** (RT1-Zg on Gig0/2; Pula and Split routers on Gig0/0).
 
 | File | Contents |
 |---|---|
@@ -14,7 +14,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 **Recommended order:** Part 1 (wipe + SDM) → common base (section 6) on every IOS device → **Part 2 (SRWE base)** of each site: switches first, then MLS/routers, then DHCP-SRV, WLC and APs → ENSA Parts 3 to 10 per site → test plan (section 10).
 
 > Values that can only be read in the lab:
-> - `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>`: the IP each Gig0/2 receives via DHCP (`show ip interface brief`)
+> - `<PUB_ZG>`, `<PUB_PL>`, `<PUB_ST>`: the IP each Internet interface receives via DHCP (`show ip interface brief`)
 > - `<MAC_TEL_xxxx>`: each phone's MAC address (label under the phone, or `show cdp neighbors detail`)
 > - `<CURRENT_NAME_AP_…>`: the APs' default names on the WLC (`show ap summary`)
 > - `<MAC_DHCP_SRV>`, `<MAC_SRV1_VM>`, `<MAC_SRV1_PC>`: MACs of the static hosts in VLAN 10, for the DAI ARP ACL (`show mac address-table interface fa0/1` / `fa0/2`)
@@ -25,7 +25,7 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
 
 ```
                       ISEP ACADEMY (Internet / DHCP)   (replaces SW0 from SRWE)
-              Gig0/2 │           Gig0/2 │           Gig0/2 │
+              Gig0/2 │           Gig0/0 │           Gig0/0 │
                   RT1-Zg            4Fun-Pl             RT1-St
    GRE/IPSec tunnels: Zg–Pl (10.0.0.0/30) · Zg–St (10.0.0.4/30) · Pl–St (10.0.0.8/30)
 
@@ -37,6 +37,8 @@ The ENSA lab continues the SRWE deployment: the SRWE addressing and configuratio
    Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St: PCD Fa0/1 · phone 3001 Fa0/16 · AP1-St Fa0/21
 ```
 
+> **Router Internet ports (lab cabling):** RT1-Zg uses Gig0/2 (Gig0/0 and Gig0/1 go to the MLS). The Pula and Split routers only use two ports: **Gig0/1 → switch Fa0/2** and **Gig0/0 → ISEP ACADEMY**.
+>
 > **Ports and cabling follow the ENSA topology drawing.** Addressing and configuration come from SRWE. Where the two differ (the SRWE text puts the branch router on Fa0/1), the ENSA drawing wins: router on **Fa0/2**, PC on **Fa0/1**.
 
 ---
@@ -135,12 +137,12 @@ HSRP (IPv4): `.1` of each subnet = virtual IP, `.2` = MLS1-Zg, `.3` = MLS2-Zg. I
 | AP1-Zg | Fa1 | 172.20.7.70 | /27 | – | AP Zagreb | 172.20.7.65 |
 | DHCP-SRV | Gig0/0 | 172.20.7.40 | /27 | 2001:A:0:6::40 | DHCP / CUCME / HTTP | 172.20.7.33 |
 | Server 1 (LibreNMS) | NIC | 172.20.7.50 | /27 | 2001:A:0:6::50 | Syslog / SNMP | 172.20.7.33 |
-| 4Fun-Pl | Gig0/2 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| 4Fun-Pl | Gig0/0 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
 | 4Fun-Pl | Tunnel0 | 10.0.0.2 | /30 | FE80::20 | VPN Pula-Zagreb | N/A |
 | 4Fun-Pl | Tunnel1 | 10.0.0.9 | /30 | FE80::20 | VPN Pula-Split | N/A |
 | SW1-Pl | VLAN 6 | 172.20.11.138 | /29 | 2001:B:0:7::2 | Management | 172.20.11.137 |
 | AP1-Pl | Fa1 | 172.20.11.130 | /29 | – | AP Pula | 172.20.11.129 |
-| RT1-St | Gig0/2 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
+| RT1-St | Gig0/0 | DHCP from ISEP ACADEMY | – | – | Internet Connection | N/A |
 | RT1-St | Tunnel0 | 10.0.0.6 | /30 | FE80::30 | VPN Split-Zagreb | N/A |
 | RT1-St | Tunnel1 | 10.0.0.10 | /30 | FE80::30 | VPN Split-Pula | N/A |
 | SW1-St | VLAN 6 | 172.20.13.234 | /29 | 2001:C:0:7::2 | Management | 172.20.13.233 |
@@ -191,7 +193,7 @@ On Windows: `ipconfig /release`, `ipconfig /renew`, `ipconfig /renew6`, `ipconfi
 | Transform set / crypto map | **TSET** (ESP AES 128 SHA) · **CROATIA** (seq 10 and 20) |
 | OSPF | IPv4 process **100**, area 0, `network <interface-IP> 0.0.0.0` · IPv6: OSPFv3 process 100, area 0 |
 | Router-IDs | RT1-Zg 1.1.1.1 · 4Fun-Pl 2.2.2.2 · RT1-St 3.3.3.3 · MLS1-Zg 4.4.4.4 · MLS2-Zg 5.5.5.5 |
-| NAT | standard ACL `NAT-INSIDE` (172.20.0.0/20 + tunnels) + PAT on Gig0/2 · RT1-Zg: TCP 80/443/22 → 172.20.7.40 |
+| NAT | standard ACL `NAT-INSIDE` (172.20.0.0/20 + tunnels) + PAT on the Internet interface · RT1-Zg: TCP 80/443/22 → 172.20.7.40 |
 | NTP | RT1-Zg ← `pt.pool.ntp.org`; everything else ← RT1-Zg (table below) |
 | SNMP / Syslog | v2c community `cisco` RO only from 172.20.7.50 · syslog 172.20.7.50, trap informational |
 | SSH allowed from | ADMINISTRATION 172.20.4.0/24 · STAFF 172.20.5.0/24, 172.20.10.128/25, 172.20.12.0/25 |
@@ -495,7 +497,7 @@ Run the tests in this order: each one depends on the previous ones.
 | 2 | SRWE | HSRP | MLS1-Zg / MLS2-Zg | `show standby brief` | MLS1 Active for 5/6/10/20/30, MLS2 Active for 40/50/60 |
 | 3 | SRWE | STP root | MLS1-Zg | `show spanning-tree root` | MLS1 root of 5/6/10/20/30, MLS2 root of 40/50/60 |
 | 4 | SRWE | DHCPv4/v6 | PCA, PCB, PCC, PCD | `ipconfig /all` | IPv4 + IPv6 from the right pool |
-| 5 | 3 | Public IP | each RT1 | `show ip interface brief` | Gig0/2 up/up with an ISEP ACADEMY IP |
+| 5 | 3 | Public IP | each RT1 | `show ip interface brief` | Internet interface (Zg Gig0/2, Pl/St Gig0/0) up/up with an ISEP ACADEMY IP |
 | 6 | 4 | IKE phase 1 | each RT1 | `show crypto isakmp sa` | 2 SAs in `QM_IDLE` |
 | 7 | 4 | IPSec phase 2 | each RT1 | `show crypto ipsec sa` | `#pkts encaps` / `#pkts decaps` increasing |
 | 8 | 5 | OSPF neighbours | RT1-Zg | `show ip ospf neighbor` · `show ipv6 ospf neighbor` | 4 neighbours (Tunnel0, Tunnel1, MLS1, MLS2) in `FULL` |
@@ -503,7 +505,7 @@ Run the tests in this order: each one depends on the previous ones.
 | 10 | 5f | Full connectivity | PCC | `ping <PCA IPv4>` · `ping <PCA IPv6>` · `ping <PCD IPv4>` | success |
 | 11 | 5f | Management | PCA | `ping` each address in the `ip host` table | success |
 | 12 | 6c | Internet | PCA, PCC, PCD | `ping 8.8.8.8` · `nslookup cisco.com` | success |
-| 13 | 6 | NAT | each RT1 | `show ip nat translations` | inside 172.20.x.x translated to Gig0/2 |
+| 13 | 6 | NAT | each RT1 | `show ip nat translations` | inside 172.20.x.x translated to the Internet interface |
 | 14 | 6e | Port forwarding | PC on the ISEP ACADEMY network | `http://<PUB_ZG>` · `https://<PUB_ZG>` · `ssh cisco@<PUB_ZG>` | DHCP-SRV login / SSH prompt |
 | 15 | 7 | Phones | DHCP-SRV, 4Fun-Pl, RT1-St | `show ephone registered` | phones `REGISTERED` |
 | 16 | 7 | Calls | phone 1001 | dial 1002, 2001, 3001 | all ring |

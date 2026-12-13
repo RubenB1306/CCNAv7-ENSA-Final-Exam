@@ -7,7 +7,7 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 
 > **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
 > 🔎 **(P16)** Nas MLS as interfaces podem ser `FastEthernet0/X`; no 4221 são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
-> ⚠️ **(P23) No lab, MLS1-Zg e MLS2-Zg funcionam como switches de camada 2.** O routing entre VLANs é feito pelo **RT1-Zg em router-on-a-stick** (subinterfaces na Gig0/0 → MLS1-Zg Gi1/0/1). As MLS não têm `ip routing`, SVIs de gateway, HSRP nem OSPF; só têm a Vlan99 de gestão. Os gateways continuam a ser o `.1` de cada rede, agora no RT1-Zg, por isso os pools DHCP, o DHCP-Server, o WLC e os switches não mudam.
+> ✅ **(P23) Confirmado no lab:** as MLS (C3750E) têm licença **ipservices** (`show version`), por isso fazem routing completo: `ip routing`, SVIs com HSRP e OSPF 100.
 > 🔎 **(P22)** As MLS do lab são **C3750E-24PD** (IOS 15.2(4)E10): as portas chamam-se **GigabitEthernet1/0/1–24** (mais TenGigabitEthernet1/0/1–2). A Gi0/X do desenho corresponde à **Gi1/0/X**. Se o switch estiver num *stack* e não for o membro 1, o número muda (ex.: Gi2/0/X). Antes da Part 5 vê a licença com `show version` (ipbase / ipservices): se `router ospf 100` der erro, falta a licença **ipservices** (pergunta ao professor).
 
 ---
@@ -18,10 +18,9 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
                     ISEP ACADEMY
                          │ Gig0/2 (DHCP)
                       RT1-Zg ──── Tunnel0 → Pula (10.0.0.1/30)
-          Gig0/0 (trunk, │         └─ Tunnel1 → Split (10.0.0.5/30)
-     router-on-a-stick)  │          Gig0/1 → MLS2-Zg Gi1/0/1: NÃO USADA (shutdown)
-                 Gi1/0/1 │
-               MLS1-Zg ══Po1 (Gi1/0/2-3)══ MLS2-Zg      (as duas só camada 2)
+                   Gig0/0│ │Gig0/1  └─ Tunnel1 → Split (10.0.0.5/30)
+                 Gi1/0/1 │ │ Gi1/0/1
+               MLS1-Zg ══Po1 (Gi1/0/2-3)══ MLS2-Zg
            Gi1/0/5│  Gi1/0/4╲   ╱Gi1/0/4  │Gi1/0/5
                   │           ╳             │
            Gig0/2 │   Gig0/1 ╱   ╲ Gig0/1   │ Gig0/2
@@ -41,30 +40,28 @@ VLANs: 5 AP · 10 SERVERS · 20 ADMIN · 30 STAFF · 40 VOIP · 50 WIRELESS · 6
 
 **Redes (bloco 10.1.0.0/16 · sumário `10.1.0.0 0.0.255.255`)**
 
-| Rede | VLAN | Rede / máscara | Wildcard | Gateway (RT1-Zg) | Subinterface |
-|---|---|---|---|---|---|
-| AP | 5 | 10.1.5.0 /24 | 0.0.0.255 | 10.1.5.1 | Gig0/0.5 |
-| SERVERS | 10 | 10.1.10.0 /24 | 0.0.0.255 | 10.1.10.1 | Gig0/0.10 |
-| ADMIN | 20 | 10.1.20.0 /24 | 0.0.0.255 | 10.1.20.1 | Gig0/0.20 |
-| STAFF | 30 | 10.1.30.0 /24 | 0.0.0.255 | 10.1.30.1 | Gig0/0.30 |
-| VOIP | 40 | 10.1.40.0 /24 | 0.0.0.255 | 10.1.40.1 | Gig0/0.40 |
-| WIRELESS | 50 | 10.1.50.0 /24 | 0.0.0.255 | 10.1.50.1 | Gig0/0.50 |
-| GUEST | 60 | 10.1.60.0 /24 | 0.0.0.255 | 10.1.60.1 | Gig0/0.60 |
-| MGMT (native) | 99 | 10.1.99.0 /24 | 0.0.0.255 | 10.1.99.1 | Gig0/0.99 (native) |
+| Rede | VLAN | Rede / máscara | Wildcard | Gateway (HSRP) | MLS1 | MLS2 |
+|---|---|---|---|---|---|---|
+| AP | 5 | 10.1.5.0 /24 | 0.0.0.255 | 10.1.5.1 | 10.1.5.2 | 10.1.5.3 |
+| SERVERS | 10 | 10.1.10.0 /24 | 0.0.0.255 | 10.1.10.1 | 10.1.10.2 | 10.1.10.3 |
+| ADMIN | 20 | 10.1.20.0 /24 | 0.0.0.255 | 10.1.20.1 | 10.1.20.2 | 10.1.20.3 |
+| STAFF | 30 | 10.1.30.0 /24 | 0.0.0.255 | 10.1.30.1 | 10.1.30.2 | 10.1.30.3 |
+| VOIP | 40 | 10.1.40.0 /24 | 0.0.0.255 | 10.1.40.1 | 10.1.40.2 | 10.1.40.3 |
+| WIRELESS | 50 | 10.1.50.0 /24 | 0.0.0.255 | 10.1.50.1 | 10.1.50.2 | 10.1.50.3 |
+| GUEST | 60 | 10.1.60.0 /24 | 0.0.0.255 | 10.1.60.1 | 10.1.60.2 | 10.1.60.3 |
+| MGMT (native) | 99 | 10.1.99.0 /24 | 0.0.0.255 | 10.1.99.1 | 10.1.99.2 | 10.1.99.3 |
 
 **Interfaces e equipamentos**
 
 | Equipamento | Interface | IP / máscara | Gateway / ligação |
 |---|---|---|---|
-| RT1-Zg | Gig0/0 | trunk (subinterfaces acima) | → MLS1-Zg Gi1/0/1 (trunk) |
-| RT1-Zg | Gig0/1 | – (shutdown) | → MLS2-Zg Gi1/0/1, não usada |
+| RT1-Zg | Gig0/0 | 10.1.255.1 /30 | → MLS1-Zg Gi1/0/1 (10.1.255.2) |
+| RT1-Zg | Gig0/1 | 10.1.255.5 /30 | → MLS2-Zg Gi1/0/1 (10.1.255.6) |
 | RT1-Zg | Gig0/2 | DHCP (ISEP) | Internet Connection |
 | RT1-Zg | Tunnel0 / Tunnel1 | 10.0.0.1 /30 · 10.0.0.5 /30 | → Pula 10.0.0.2 · → Split 10.0.0.6 |
 | DHCP-Server (CUCME) | Gig0/0 | 10.1.10.10 /24 | gw 10.1.10.1 |
 | Server 1 (LibreNMS, VM) | – | 10.1.10.20 /24 | gw 10.1.10.1 |
 | WLC1-Zg | management (VLAN 10) | 10.1.10.30 /24 | gw 10.1.10.1 · dinâmicas 10.1.50.4 / 10.1.60.4 |
-| MLS1-Zg | Vlan99 | 10.1.99.2 /24 | gw 10.1.99.1 |
-| MLS2-Zg | Vlan99 | 10.1.99.3 /24 | gw 10.1.99.1 |
 | SW1-Zg | Vlan99 | 10.1.99.11 /24 | gw 10.1.99.1 |
 | SW2-Zg | Vlan99 | 10.1.99.12 /24 | gw 10.1.99.1 |
 | PCA / PCB / telefones / APs / portáteis | – | DHCP | V20 / V30 / V40 / V5 / V50-60 |
@@ -76,8 +73,7 @@ VLANs: 5 AP · 10 SERVERS · 20 ADMIN · 30 STAFF · 40 VOIP · 50 WIRELESS · 6
 | Sumários Pula / Split (NAT, ACLs) | `10.2.0.0 0.0.255.255` · `10.3.0.0 0.0.255.255` |
 | STAFF Pula / Split (ACL de SSH) | `10.2.30.0 0.0.0.255` · `10.3.30.0 0.0.0.255` |
 | Dial-peers | 2... → 10.2.40.1 (Pula) · 3... → 10.3.40.1 (Split) |
-| Router-ID OSPF | RT1-Zg 1.1.1.1 (as MLS não correm OSPF) |
-| NTP dos equipamentos de Zagreb | 10.1.99.1 (RT1-Zg, Gig0/0.99) |
+| Router-IDs OSPF | RT1-Zg 1.1.1.1 · MLS1 4.4.4.4 · MLS2 5.5.5.5 |
 | Extensões | 1001 (PCA) · 1002 (PCB) |
 | DNS | 8.8.8.8 |
 | Passwords | `cisco` / `classclass` · enable `classclass` · Wi-Fi `cisco12345` / `guest12345` |
@@ -143,57 +139,17 @@ line vty 0 15
 exit
 !
 interface GigabitEthernet0/0
- description Trunk to MLS1-Zg Gi1/0/1 (router-on-a-stick)
- no ip address
+ description Link to MLS1-Zg Gi1/0/1
+ ip address 10.1.255.1 255.255.255.252
  no shutdown
-interface GigabitEthernet0/0.5
- description VLAN 5 - AP
- encapsulation dot1Q 5
- ip address 10.1.5.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.10
- description VLAN 10 - SERVERS
- encapsulation dot1Q 10
- ip address 10.1.10.1 255.255.255.0
-interface GigabitEthernet0/0.20
- description VLAN 20 - ADMIN
- encapsulation dot1Q 20
- ip address 10.1.20.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.30
- description VLAN 30 - STAFF
- encapsulation dot1Q 30
- ip address 10.1.30.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.40
- description VLAN 40 - VOIP
- encapsulation dot1Q 40
- ip address 10.1.40.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.50
- description VLAN 50 - WIRELESS
- encapsulation dot1Q 50
- ip address 10.1.50.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.60
- description VLAN 60 - GUEST
- encapsulation dot1Q 60
- ip address 10.1.60.1 255.255.255.0
- ip helper-address 10.1.10.10
-interface GigabitEthernet0/0.99
- description VLAN 99 - MGMT (native)
- encapsulation dot1Q 99 native
- ip address 10.1.99.1 255.255.255.0
-!
 interface GigabitEthernet0/1
- description Link to MLS2-Zg Gi1/0/1 - NOT USED (router-on-a-stick on Gig0/0)
- no ip address
- shutdown
+ description Link to MLS2-Zg Gi1/0/1
+ ip address 10.1.255.5 255.255.255.252
+ no shutdown
 end
 copy running-config startup-config
 show ip interface brief
 ```
-> ⚠️ **(P23)** Router-on-a-stick: os gateways `.1` de todas as VLANs estão aqui, e o `ip helper-address 10.1.10.10` reencaminha o DHCP para o DHCP-Server (a VLAN 10 não precisa, porque o servidor está nela). A Gig0/1 fica em `shutdown`: a mesma VLAN não pode estar em duas interfaces do router. A redundância de camada 2 fica no STP/EtherChannel entre as MLS.
 > A Gig0/2 fica para o passo 3. ✅ Nesta base **não há rotas estáticas**, por isso no passo 5 não há nada a remover; só se acrescenta a rota por defeito para o ISP.
 
 ### Passo 3 – Gig0/2 por DHCP (Part 3)
@@ -279,24 +235,15 @@ configure terminal
 ip route 0.0.0.0 0.0.0.0 <GW_ISP_ZG>
 router ospf 100
  router-id 1.1.1.1
- passive-interface default
- no passive-interface Tunnel0
- no passive-interface Tunnel1
  network 10.0.0.1 0.0.0.0 area 0
  network 10.0.0.5 0.0.0.0 area 0
- network 10.1.5.1 0.0.0.0 area 0
- network 10.1.10.1 0.0.0.0 area 0
- network 10.1.20.1 0.0.0.0 area 0
- network 10.1.30.1 0.0.0.0 area 0
- network 10.1.40.1 0.0.0.0 area 0
- network 10.1.50.1 0.0.0.0 area 0
- network 10.1.60.1 0.0.0.0 area 0
- network 10.1.99.1 0.0.0.0 area 0
+ network 10.1.255.1 0.0.0.0 area 0
+ network 10.1.255.5 0.0.0.0 area 0
  default-information originate
 end
 show ip ospf neighbor
 ```
-**Só quando os 2 vizinhos (Pula e Split, pelos túneis) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
+**Só quando os 4 vizinhos (MLS1, MLS2, 4Fun-Pl, Grila-ST) estiverem FULL** (com a base v5 não há estáticas, por isso salta este bloco):
 ```
 configure terminal
 do show running-config | include ip route
@@ -315,21 +262,9 @@ ip access-list standard NAT-INSIDE
  permit 10.3.0.0 0.0.255.255
  permit 10.0.0.0 0.0.0.15
 exit
-interface GigabitEthernet0/0.5
+interface GigabitEthernet0/0
  ip nat inside
-interface GigabitEthernet0/0.10
- ip nat inside
-interface GigabitEthernet0/0.20
- ip nat inside
-interface GigabitEthernet0/0.30
- ip nat inside
-interface GigabitEthernet0/0.40
- ip nat inside
-interface GigabitEthernet0/0.50
- ip nat inside
-interface GigabitEthernet0/0.60
- ip nat inside
-interface GigabitEthernet0/0.99
+interface GigabitEthernet0/1
  ip nat inside
 interface GigabitEthernet0/2
  ip nat outside
@@ -393,39 +328,6 @@ end
 > ⚠️ **E10** Fuso WET (template). A Croácia usa CET, mas foi usado o valor do enunciado. · 🔎 **P13** STAFF dos 3 locais incluído na ACL.
 > 🔎 Aplica a `access-class` só **depois** de testar o port forwarding (passo 6 do DHCP-Server) e com um PC ADMIN/STAFF à mão.
 
-### Passo 8b – ACLs GUEST e VoIP (Part 10a/b) – no RT1-Zg (router-on-a-stick)
-```
-configure terminal
-ip access-list extended GUEST-IN
- remark DHCP e DNS
- permit udp any any eq bootps
- permit udp any any eq domain
- remark Bloquear redes internas
- deny ip any 10.1.0.0 0.0.255.255
- deny ip any 10.2.0.0 0.0.255.255
- deny ip any 10.3.0.0 0.0.255.255
- deny ip any 10.0.0.0 0.0.0.15
- remark Resto = Internet
- permit ip any any
-exit
-ip access-list extended VOIP-IN
- remark DHCP
- permit udp any any eq bootps
- remark So redes internas
- permit ip any 10.1.0.0 0.0.255.255
- permit ip any 10.2.0.0 0.0.255.255
- permit ip any 10.3.0.0 0.0.255.255
- permit ip any 10.0.0.0 0.0.0.15
- deny ip any any log
-exit
-interface GigabitEthernet0/0.60
- ip access-group GUEST-IN in
-interface GigabitEthernet0/0.40
- ip access-group VOIP-IN in
-end
-```
-> ✅ Como já não há HSRP, a VOIP-IN não precisa das linhas UDP 1985. A ACL fica na subinterface que é o gateway da VLAN (antes estava nas SVIs das MLS).
-
 ### Passo 9 – Verificação final e guardar
 ```
 show crypto isakmp sa
@@ -440,28 +342,29 @@ copy running-config startup-config
 
 ---
 
-## 4. MLS1-Zg e MLS2-Zg – switches de camada 2 (P23)
+## 4. MLS1-Zg – passo a passo
 
-> ⚠️ **(P23)** No lab as MLS funcionam como **switches de camada 2**. Não têm `ip routing`, SVIs de gateway, HSRP, DHCP relay, OSPF nem ACLs de VLAN: tudo isso está no **RT1-Zg** (router-on-a-stick). Ficam só com VLANs, STP, EtherChannel, trunks e a Vlan99 de gestão.
-
-### Passo 1 – Limpar (Part 1) – nas duas
+### Passo 1 – Limpar (Part 1)
 ```
 enable
 erase startup-config
 delete flash:vlan.dat
 reload
+show sdm prefer
 ```
+> ✅ O template SDM tem de suportar routing. Na **C3750E** (15.2(4)E10) o template `desktop default` já suporta routing; se o `show sdm prefer` mostrar 0 unicast routes: `sdm prefer routing` + `reload`.
 
-### Passo 2 – Configuração base (Part 2) – camada 2
+### Passo 2 – Configuração base (Part 2 – plano v5)
+> Se tiveres a config do SRWE, cola-a em vez destes blocos (e usa os ficheiros v2).
 
-**MLS1-Zg**
+**2a – Base comum, VLANs e STP**
 ```
 enable
 configure terminal
 hostname MLS1-Zg
 no ip domain-lookup
 ip domain-name croatia.local
-! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL
+! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL (secção "⏰ NO FINAL", no fim deste ficheiro)
 username cisco privilege 15 secret classclass
 banner motd #Acesso restrito a pessoal autorizado#
 crypto key generate rsa general-keys modulus 2048
@@ -474,7 +377,7 @@ line vty 0 15
  login local
 exit
 !
-no ip routing
+ip routing
 spanning-tree mode rapid-pvst
 vlan 5
  name AP
@@ -496,13 +399,14 @@ vlan 999
  name BLACKHOLE
 exit
 spanning-tree vlan 5,10,20,30,40,50,60,99 root primary
-!
+```
+
+**2b – Ligação L3 ao RT1-Zg, EtherChannel e trunks**
+```
 interface GigabitEthernet1/0/1
- description Trunk to RT1-Zg Gig0/0 (router-on-a-stick)
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ description Link to RT1-Zg Gig0/0
+ no switchport
+ ip address 10.1.255.2 255.255.255.252
  no shutdown
 !
 interface range GigabitEthernet1/0/2 - 3
@@ -520,13 +424,6 @@ interface Port-channel1
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
 !
-interface GigabitEthernet1/0/4
- description Trunk to SW2-Zg Gig0/1
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
- no shutdown
 interface GigabitEthernet1/0/5
  description Trunk to SW1-Zg Gig0/2
  switchport trunk encapsulation dot1q
@@ -534,138 +431,147 @@ interface GigabitEthernet1/0/5
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
-!
-interface range GigabitEthernet1/0/6 - 24
- description Unused
- switchport mode access
- switchport access vlan 999
- shutdown
-!
+interface GigabitEthernet1/0/4
+ description Trunk to SW2-Zg Gig0/1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+```
+> 🔎 `switchport trunk encapsulation dot1q` só existe nos 3560/3750. Nas **C3750E** do lab é **obrigatório** (sem ele o trunk não sobe).
+> ✅ Native VLAN 99 (não a 1) e `allowed vlan` explícito: boa prática de segurança nos trunks. LACP (`mode active`) é o standard IEEE.
+
+**2c – SVIs com HSRP e DHCP relay**
+```
+interface Vlan5
+ description AP
+ ip address 10.1.5.2 255.255.255.0
+ standby version 2
+ standby 5 ip 10.1.5.1
+ standby 5 priority 110
+ standby 5 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan10
+ description SERVERS
+ ip address 10.1.10.2 255.255.255.0
+ standby version 2
+ standby 10 ip 10.1.10.1
+ standby 10 priority 110
+ standby 10 preempt
+ no shutdown
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.2 255.255.255.0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 priority 110
+ standby 20 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan30
+ description STAFF
+ ip address 10.1.30.2 255.255.255.0
+ standby version 2
+ standby 30 ip 10.1.30.1
+ standby 30 priority 110
+ standby 30 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan40
+ description VOIP
+ ip address 10.1.40.2 255.255.255.0
+ standby version 2
+ standby 40 ip 10.1.40.1
+ standby 40 priority 110
+ standby 40 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan50
+ description WIRELESS
+ ip address 10.1.50.2 255.255.255.0
+ standby version 2
+ standby 50 ip 10.1.50.1
+ standby 50 priority 110
+ standby 50 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan60
+ description GUEST
+ ip address 10.1.60.2 255.255.255.0
+ standby version 2
+ standby 60 ip 10.1.60.1
+ standby 60 priority 110
+ standby 60 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
 interface Vlan99
  description MGMT
  ip address 10.1.99.2 255.255.255.0
+ standby version 2
+ standby 99 ip 10.1.99.1
+ standby 99 priority 110
+ standby 99 preempt
  no shutdown
-exit
-ip default-gateway 10.1.99.1
 end
 copy running-config startup-config
 ```
+> ✅ MLS1 é **root STP** e **HSRP Active** (priority 110) em todas as VLANs, e a MLS2 é a reserva. Assim o caminho de camada 2 e o gateway coincidem.
+> 🔎 As portas que sobram na MLS (`interface range GigabitEthernet1/0/6 - 24` e `TenGigabitEthernet1/0/1 - 2`) ficam `shutdown` + `switchport access vlan 999`. Ajusta o intervalo ao modelo.
 
-**MLS2-Zg**
+**Verificar:** `show vlan brief`, `show etherchannel summary` (Po1 com flag **SU**), `show interfaces trunk`, `show standby brief` (só fica Active/Standby depois de a MLS2 estar configurada), `show ip interface brief`.
+
+### Passo 3 – Confirmar o DHCP relay da VLAN 40 (Part 7)
 ```
-enable
+show running-config interface Vlan40
+! tem de ter: ip helper-address 10.1.10.10   (se não tiver:)
 configure terminal
-hostname MLS2-Zg
-no ip domain-lookup
-ip domain-name croatia.local
-! (v5-nopass) enable secret, service password-encryption e login na consola: FAZER NO FINAL
-username cisco privilege 15 secret classclass
-banner motd #Acesso restrito a pessoal autorizado#
-crypto key generate rsa general-keys modulus 2048
-ip ssh version 2
-line console 0
- logging synchronous
- exec-timeout 0 0
-line vty 0 15
- transport input ssh
- login local
-exit
-!
-no ip routing
-spanning-tree mode rapid-pvst
-vlan 5
- name AP
-vlan 10
- name SERVERS
-vlan 20
- name ADMIN
-vlan 30
- name STAFF
-vlan 40
- name VOIP
-vlan 50
- name WIRELESS
-vlan 60
- name GUEST
-vlan 99
- name MGMT
-vlan 999
- name BLACKHOLE
-exit
-spanning-tree vlan 5,10,20,30,40,50,60,99 root secondary
-!
-interface GigabitEthernet1/0/1
- description Link to RT1-Zg Gig0/1 - NOT USED (router-on-a-stick on MLS1)
- switchport mode access
- switchport access vlan 999
- shutdown
-!
-interface range GigabitEthernet1/0/2 - 3
- description EtherChannel Po1 to MLS1-Zg
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
- channel-group 1 mode active
- no shutdown
-interface Port-channel1
- description EtherChannel to MLS1-Zg
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
-!
-interface GigabitEthernet1/0/4
- description Trunk to SW1-Zg Gig0/1
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
- no shutdown
-interface GigabitEthernet1/0/5
- description Trunk to SW2-Zg Gig0/2
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk native vlan 99
- switchport trunk allowed vlan 5,10,20,30,40,50,60,99
- no shutdown
-!
-interface range GigabitEthernet1/0/6 - 24
- description Unused
- switchport mode access
- switchport access vlan 999
- shutdown
-!
-interface Vlan99
- description MGMT
- ip address 10.1.99.3 255.255.255.0
- no shutdown
-exit
-ip default-gateway 10.1.99.1
+interface Vlan40
+ ip helper-address 10.1.10.10
 end
-copy running-config startup-config
 ```
+> 🔎 **P7** A VLAN 40 de Zagreb já vem do SRWE.
 
-> ✅ MLS1-Zg é a **root STP** (é ela que liga ao router); a MLS2-Zg é a root secundária.
-> 🔎 Nas **C3750E** o `switchport trunk encapsulation dot1q` é **obrigatório** antes do `switchport mode trunk`. As portas são `GigabitEthernet1/0/X` (P22).
-> 🔎 Se o switch tiver uma config antiga com SVIs ou HSRP, remove-as: `no interface Vlan5`, `no interface Vlan10`, … (todas menos a 99).
-
-**Verificar:**
+### Passo 4 – OSPF (Part 5)
 ```
-show interfaces trunk           ! Gi1/0/1 (só na MLS1), Po1, Gi1/0/4, Gi1/0/5 em trunking, native 99
-show etherchannel summary       ! Po1 (SU)
-show spanning-tree root         ! MLS1-Zg é root de todas as VLANs
-ping 10.1.99.1                  ! RT1-Zg (gateway de gestão)
+configure terminal
+ip routing
+router ospf 100
+ router-id 4.4.4.4
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/1
+ network 10.1.255.2 0.0.0.0 area 0
+ network 10.1.5.2 0.0.0.0 area 0
+ network 10.1.10.2 0.0.0.0 area 0
+ network 10.1.20.2 0.0.0.0 area 0
+ network 10.1.30.2 0.0.0.0 area 0
+ network 10.1.40.2 0.0.0.0 area 0
+ network 10.1.50.2 0.0.0.0 area 0
+ network 10.1.60.2 0.0.0.0 area 0
+ ! se existir VLAN de gestão:
+ network 10.1.99.2 0.0.0.0 area 0
+end
+show ip ospf neighbor
 ```
+**Só depois de FULL com o RT1-Zg** (com a base v5 não há estáticas, por isso salta este bloco):
+```
+configure terminal
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 10.1.255.1
+end
+show ip route
+```
+> 🔎 **P4** Gi1/0/1 é uma porta L3 (`no switchport`). · ✅ Usam-se os IPs **reais** das SVIs, não o IP virtual HSRP.
 
-### Passo 3 – Comandos comuns – nas duas (NTP → `10.1.99.1`)
+### Passo 5 – Comandos comuns (NTP → `10.1.255.1`)
 ```
 configure terminal
 clock timezone WET 0 0
 clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 service timestamps log datetime msec localtime show-timezone
 service timestamps debug datetime msec localtime show-timezone
-ntp server 10.1.99.1
+ntp server 10.1.255.1
 !
 ip access-list standard SNMP-SRV1
  permit host 10.1.10.20
@@ -692,10 +598,285 @@ line vty 0 15
  login local
  access-class SSH-ADMIN-STAFF in
 end
+```
+
+### Passo 6 – ACLs GUEST e VoIP (Part 10a/b)
+```
+configure terminal
+ip access-list extended GUEST-IN
+ remark DHCP e DNS
+ permit udp any any eq bootps
+ permit udp any any eq domain
+ remark Bloquear redes internas
+ deny ip any 10.1.0.0 0.0.255.255
+ deny ip any 10.2.0.0 0.0.255.255
+ deny ip any 10.3.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip any any
+exit
+ip access-list extended VOIP-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark HSRP entre MLS1 e MLS2 (v1 e v2)
+ permit udp any host 224.0.0.2 eq 1985
+ permit udp any host 224.0.0.102 eq 1985
+ remark So redes internas
+ permit ip any 10.1.0.0 0.0.255.255
+ permit ip any 10.2.0.0 0.0.255.255
+ permit ip any 10.3.0.0 0.0.255.255
+ permit ip any 10.0.0.0 0.0.0.15
+ deny ip any any log
+exit
+interface Vlan60
+ ip access-group GUEST-IN in
+interface Vlan40
+ ip access-group VOIP-IN in
+end
+show standby brief
+```
+> ⚠️ **E16** Sem as linhas HSRP, a `VOIP-IN` bloqueava as mensagens HSRP da outra MLS e ficavam **as duas Active** na VLAN 40. No `show standby brief`, a VLAN 40 tem de mostrar uma Active e uma Standby.
+
+### Passo 7 – Verificação final e guardar
+```
+show ip ospf neighbor
+show ip route
+show standby brief
+show ntp associations
+show access-lists
 copy running-config startup-config
 ```
 
-> As ACLs GUEST/VoIP (Part 10a/b) e o OSPF (Part 5) **não se fazem nas MLS**: estão no RT1-Zg (passos 5 e 8b).
+---
+
+## 5. MLS2-Zg – passo a passo
+
+Igual à MLS1-Zg, com estas diferenças:
+
+### Passo 1 – Limpar
+Igual ao da MLS1.
+
+### Passo 2 – Configuração base (Part 2 – plano v5)
+Usa os blocos **2a, 2b e 2c da MLS1**, com estas trocas:
+
+| Onde | MLS1-Zg | MLS2-Zg |
+|---|---|---|
+| `hostname` | MLS1-Zg | **MLS2-Zg** |
+| STP | `root primary` | **`root secondary`** |
+| Gi1/0/1 (link ao RT1) | `description Link to RT1-Zg Gig0/0` · `10.1.255.2` | **`description Link to RT1-Zg Gig0/1` · `ip address 10.1.255.6 255.255.255.252`** |
+| Gi1/0/2-3 / Po1 | to MLS2-Zg | **to MLS1-Zg** |
+| Gi1/0/4 | Trunk to SW2-Zg Gig0/1 | **Trunk to SW1-Zg Gig0/1** |
+| Gi1/0/5 | Trunk to SW1-Zg Gig0/2 | **Trunk to SW2-Zg Gig0/2** |
+| IP de cada SVI | 10.1.**x**.2 | **10.1.x.3** |
+| `standby x priority` | 110 | **100** (mantém `standby x preempt`) |
+
+Bloco **completo** da MLS2-Zg (já com as trocas da tabela). Cola de `enable` até ao fim:
+```
+enable
+configure terminal
+hostname MLS2-Zg
+no ip domain-lookup
+ip domain-name croatia.local
+username cisco privilege 15 secret classclass
+banner motd #Acesso restrito a pessoal autorizado#
+crypto key generate rsa general-keys modulus 2048
+ip ssh version 2
+line console 0
+ logging synchronous
+ exec-timeout 0 0
+line vty 0 15
+ transport input ssh
+ login local
+exit
+!
+ip routing
+spanning-tree mode rapid-pvst
+vlan 5
+ name AP
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMIN
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name MGMT
+vlan 999
+ name BLACKHOLE
+exit
+spanning-tree vlan 5,10,20,30,40,50,60,99 root secondary
+interface GigabitEthernet1/0/1
+ description Link to RT1-Zg Gig0/1
+ no switchport
+ ip address 10.1.255.6 255.255.255.252
+ no shutdown
+!
+interface range GigabitEthernet1/0/2 - 3
+ description EtherChannel Po1 to MLS1-Zg
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ channel-group 1 mode active
+ no shutdown
+interface Port-channel1
+ description EtherChannel to MLS1-Zg
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+!
+interface GigabitEthernet1/0/5
+ description Trunk to SW2-Zg Gig0/2
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+interface GigabitEthernet1/0/4
+ description Trunk to SW1-Zg Gig0/1
+ switchport trunk encapsulation dot1q
+ switchport mode trunk
+ switchport trunk native vlan 99
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ no shutdown
+interface Vlan5
+ description AP
+ ip address 10.1.5.3 255.255.255.0
+ standby version 2
+ standby 5 ip 10.1.5.1
+ standby 5 priority 100
+ standby 5 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan10
+ description SERVERS
+ ip address 10.1.10.3 255.255.255.0
+ standby version 2
+ standby 10 ip 10.1.10.1
+ standby 10 priority 100
+ standby 10 preempt
+ no shutdown
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.3 255.255.255.0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 priority 100
+ standby 20 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan30
+ description STAFF
+ ip address 10.1.30.3 255.255.255.0
+ standby version 2
+ standby 30 ip 10.1.30.1
+ standby 30 priority 100
+ standby 30 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan40
+ description VOIP
+ ip address 10.1.40.3 255.255.255.0
+ standby version 2
+ standby 40 ip 10.1.40.1
+ standby 40 priority 100
+ standby 40 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan50
+ description WIRELESS
+ ip address 10.1.50.3 255.255.255.0
+ standby version 2
+ standby 50 ip 10.1.50.1
+ standby 50 priority 100
+ standby 50 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan60
+ description GUEST
+ ip address 10.1.60.3 255.255.255.0
+ standby version 2
+ standby 60 ip 10.1.60.1
+ standby 60 priority 100
+ standby 60 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+interface Vlan99
+ description MGMT
+ ip address 10.1.99.3 255.255.255.0
+ standby version 2
+ standby 99 ip 10.1.99.1
+ standby 99 priority 100
+ standby 99 preempt
+ no shutdown
+end
+copy running-config startup-config
+```
+
+Exemplo de uma SVI na MLS2:
+```
+interface Vlan20
+ description ADMIN
+ ip address 10.1.20.3 255.255.255.0
+ standby version 2
+ standby 20 ip 10.1.20.1
+ standby 20 priority 100
+ standby 20 preempt
+ ip helper-address 10.1.10.10
+ no shutdown
+```
+**Verificar:** `show standby brief`. A MLS1 tem de estar **Active** e a MLS2 **Standby** em todas as VLANs.
+
+### Passo 3 – Confirmar o helper da VLAN 40
+Igual ao da MLS1.
+
+### Passo 4 – OSPF (Part 5)
+```
+configure terminal
+ip routing
+router ospf 100
+ router-id 5.5.5.5
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/1
+ network 10.1.255.6 0.0.0.0 area 0
+ network 10.1.5.3 0.0.0.0 area 0
+ network 10.1.10.3 0.0.0.0 area 0
+ network 10.1.20.3 0.0.0.0 area 0
+ network 10.1.30.3 0.0.0.0 area 0
+ network 10.1.40.3 0.0.0.0 area 0
+ network 10.1.50.3 0.0.0.0 area 0
+ network 10.1.60.3 0.0.0.0 area 0
+ ! se existir VLAN de gestão:
+ network 10.1.99.3 0.0.0.0 area 0
+end
+show ip ospf neighbor
+```
+**Só depois de FULL com o RT1-Zg** (com a base v5 não há estáticas, por isso salta este bloco):
+```
+configure terminal
+do show running-config | include ip route
+! no ip route 0.0.0.0 0.0.0.0 10.1.255.5
+end
+```
+
+### Passo 5 – Comandos comuns (NTP → `10.1.255.5`)
+É o bloco do passo 5 da MLS1, trocando **apenas** a linha do NTP:
+```
+ntp server 10.1.255.5
+```
+
+### Passo 6 – ACLs GUEST e VoIP
+É **exatamente** o bloco do passo 6 da MLS1 (as duas MLS têm as mesmas ACLs).
+
+### Passo 7 – Verificação final e guardar
+Igual ao da MLS1.
 
 ---
 
@@ -834,8 +1015,8 @@ show vlan brief
 ```
 > 🔎 **P2** DHCP-Server na Fa0/1, Server 1 na Fa0/2 e PCA na VLAN 20 (lido do desenho). ✅ A VLAN 40 tem de estar permitida nos trunks para as MLS.
 
-### Passo 4 – Comandos comuns (NTP → `10.1.99.1`)
-É o bloco do passo 3 das MLS, tal como está (NTP `10.1.99.1`).
+### Passo 4 – Comandos comuns (NTP → `10.1.255.1`)
+É o bloco do passo 5 da MLS1-Zg, tal como está (o NTP também é `10.1.255.1`).
 
 ### Passo 5 – Guardar
 ```
@@ -907,7 +1088,7 @@ ip default-gateway 10.1.99.1
 end
 copy running-config startup-config
 ```
-> 🔎 Se este switch for do mesmo modelo que o SW1-Pl (com ISL/dot1Q), o `switchport trunk encapsulation dot1q` é **obrigatório** antes do `switchport mode trunk`; sem ele aparece *"trunk encapsulation is Auto"* e o trunk não sobe. Num 2960 a linha dá erro e pode ser ignorada.
+> 🔎 `switchport trunk encapsulation dot1q`: obrigatório nos switches com ISL/dot1Q (3560/3750, como o SW1-Pl). Num **2960** (como o SW2-Zg do lab) dá `Invalid input` e pode ser ignorado: o trunk fica bem configurado.
 > 🔎 **P8** O AP1-Zg funciona em modo **Local**: o tráfego wireless vai pelo CAPWAP até ao WLC, e o WLC entrega-o nas VLAN 50/60 pelo trunk da Fa0/23. Por isso a porta do AP é access VLAN 5.
 
 ### Passo 3 – Confirmar as portas
@@ -926,8 +1107,8 @@ show interfaces trunk
 ```
 > 🔎 **P2** AP1-Zg na Fa0/21 (VLAN 5) e WLC na Fa0/23 (trunk) ficam como no SRWE.
 
-### Passo 4 – Comandos comuns (NTP → `10.1.99.1`)
-É o bloco do passo 3 das MLS, com `ntp server 10.1.99.1`.
+### Passo 4 – Comandos comuns (NTP → `10.1.255.5`)
+É o bloco do passo 5 da MLS1-Zg, com `ntp server 10.1.255.5`.
 
 ### Passo 5 – Guardar
 `copy running-config startup-config`
@@ -995,7 +1176,7 @@ ip dhcp pool GUEST-ZG
 end
 copy running-config startup-config
 ```
-> ✅ Os primeiros 10 IPs de cada rede ficam reservados para gateways (gateway .1 no RT1-Zg) e equipamentos com IP fixo (ex.: interfaces do WLC .4).
+> ✅ Os primeiros 10 IPs de cada rede ficam reservados para gateways (HSRP .1, MLS .2/.3) e equipamentos com IP fixo (ex.: interfaces do WLC .4).
 > ✅ **Option 43** = IP do WLC (10.1.10.30) em hexadecimal: `f1 04` (tipo e comprimento) + `0a 01 0a 1e`. É assim que os APs descobrem o WLC.
 > O pool **VOICE** (VLAN 40) fica para o passo 5 (CUCME). O SSH é ativado no passo 4.
 
@@ -1094,8 +1275,8 @@ A partir de um PC na rede ISEP ACADEMY:
 
 ✅ **Mostra estes testes ao professor agora** (ou guarda prints), porque o passo 7 vai bloquear o SSH de fora.
 
-### Passo 7 – Cumprir a Part 10d: comandos comuns (NTP → `10.1.99.1`) e ACL de SSH SEM exceção
-É o bloco do passo 3 das MLS, tal como está (NTP `10.1.99.1`, ACL `SSH-ADMIN-STAFF` só com ADMIN e STAFF).
+### Passo 7 – Cumprir a Part 10d: comandos comuns (NTP → `10.1.255.1`) e ACL de SSH SEM exceção
+É o bloco do passo 5 da MLS1-Zg, tal como está (NTP `10.1.255.1`, ACL `SSH-ADMIN-STAFF` só com ADMIN e STAFF).
 
 **Verificar a Part 10d:**
 - `ssh cisco@<PUB_ZG>` a partir da ISEP → **recusado** (aparece `%SEC-6-IPACCESSLOGS … denied` no log)
@@ -1207,7 +1388,7 @@ config snmp community mode enable cisco
 config syslog 10.1.10.20
 config logging syslog level informational
 config time timezone 0 0
-config time ntp server 1 10.1.99.1
+config time ntp server 1 10.1.255.5
 save config
 ```
 
@@ -1263,7 +1444,7 @@ mkdir -p ~/ensa-backup && cd ~/ensa-backup
 `inventory.ini`
 ```ini
 [routers]
-RT1-Zg ansible_host=10.1.99.1
+RT1-Zg ansible_host=10.1.255.1
 4Fun-Pl ansible_host=10.0.0.2
 Grila-ST ansible_host=10.0.0.6
 DHCP-SRV ansible_host=10.1.10.10
@@ -1322,7 +1503,7 @@ ls backups/
 | SSH | PCA (ADMIN) ou PCB (STAFF) → MLS1 / portátil GUEST → MLS1 | OK / recusado |
 | Port forwarding (antes das ACLs, Part 6e) | PC ISEP → `http(s)://<PUB_ZG>`, `ssh cisco@<PUB_ZG>` | OK |
 | Port forwarding (depois das ACLs, Part 10d) | PC ISEP → `http(s)://<PUB_ZG>` / `ssh cisco@<PUB_ZG>` | OK / recusado |
-| Router-on-a-stick | RT1-Zg: `show ip interface brief` · PCA → `ping 10.1.10.10` | subinterfaces Gig0/0.x up/up · OK |
+| HSRP | `show standby brief` nas MLS | 1 Active + 1 Standby por VLAN |
 | NTP | `show ntp associations` em todos | `*` sincronizado |
 | SNMP/Syslog | LibreNMS | todos os equipamentos visíveis e com logs |
 

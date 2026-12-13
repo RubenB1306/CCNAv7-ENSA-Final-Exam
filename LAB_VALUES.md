@@ -83,13 +83,13 @@ Tunnel source: RT1-Zg **Gig0/2** · 4Fun-Pl **Gig0/0** · Grila-ST **Gig0/0**.
 
 | What | Zagreb | Pula | Split |
 |---|---|---|---|
-| Router | RT1-Zg (router-on-a-stick on Gig0/0) | **4Fun-Pl** | Grila-ST |
-| OSPF router-id | 1.1.1.1 (MLS run no OSPF: layer 2 only) | 2.2.2.2 | 3.3.3.3 |
+| Router | RT1-Zg | **4Fun-Pl** | Grila-ST |
+| OSPF router-id | 1.1.1.1 (MLS1 4.4.4.4, MLS2 5.5.5.5) | 2.2.2.2 | 3.3.3.3 |
 | Site summary | 10.1.0.0/16 | 10.2.0.0/16 | 10.3.0.0/16 |
 | CUCME (dial-peer target) | 10.1.10.10 (DHCP-Server) | 10.2.40.1 | 10.3.40.1 |
 | Extensions | 1001, 1002 | 2001 | 3001 |
-| NTP server used | 10.1.99.1 (RT1-Zg Gig0/0.99) | 10.0.0.1 | 10.0.0.5 |
+| NTP server used | 10.1.255.1 (MLS1, SW1-Zg, DHCP-Server) / 10.1.255.5 (MLS2, SW2-Zg, WLC) – RT1-Zg | 10.0.0.1 | 10.0.0.5 |
 | Server 1 (SNMP / Syslog / LibreNMS) | 10.1.10.20 | 10.1.10.20 | 10.1.10.20 |
 | WLC | 10.1.10.30 (option 43 `f1040a010a1e`) | same | same |
-| Management VLAN 99 (switch) | MLS1 10.1.99.2 · MLS2 10.1.99.3 · SW1 10.1.99.11 · SW2 10.1.99.12 (gw 10.1.99.1) | SW1-Pl 10.2.99.11 | SW1-St 10.3.99.11 |
+| Management VLAN 99 (switch) | MLS1 10.1.99.2 · MLS2 10.1.99.3 · SW1 10.1.99.11 · SW2 10.1.99.12 (gw 10.1.99.1 = HSRP) | SW1-Pl 10.2.99.11 | SW1-St 10.3.99.11 |
 | Credentials | user `cisco` / `classclass` · enable `classclass` | same | same |

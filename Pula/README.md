@@ -1,15 +1,15 @@
 # Pula – Branch
 
-Devices: **RT1-Pl** (router, DHCPv4/v6, CUCME), **SW1-Pl**, **AP1-Pl**.
+Devices: **4Fun-Pl** (router, DHCPv4/v6, CUCME), **SW1-Pl**, **AP1-Pl**.
 Addressing and parameters: root [`README.md`](../README.md). Common commands (SRWE Part 3, time zone, NTP → `10.0.0.1`, SNMP, Syslog, SSH ACL): section 6 of the root README, on every IOS device first.
 
 ---
 
-## RT1-Pl
+## 4Fun-Pl
 
 ### Part 2 – SRWE base (SRWE Parts 6 and 8b)
 
-Common base (root README, section 6) with `hostname RT1-Pl` and `ntp server 10.0.0.1`.
+Common base (root README, section 6) with `hostname 4Fun-Pl` and `ntp server 10.0.0.1`.
 
 ```
 configure terminal
@@ -401,7 +401,7 @@ end
 
 > VOIP-IN still allows traffic to the router itself, because the voice gateway is inside 172.20.0.0/20. That is what lets TFTP and SCCP reach the CUCME.
 
-### RT1-Pl verification
+### 4Fun-Pl verification
 
 ```
 show ip interface brief
@@ -430,7 +430,7 @@ ping 10.0.0.10
 
 Common base (root README, section 6) with `hostname SW1-Pl` and `ntp server 10.0.0.1`. The SDM template must already be `dual-ipv4-and-ipv6 default` (root README, Part 1). Security policy: root README, section 7.
 
-Ports (SRWE): Fa0/1 trunk to RT1-Pl · Fa0/2-15 STAFF · Fa0/21-22 APs · everything else unused. ENSA adds the phone on Fa0/16 (next block).
+Ports (SRWE): Fa0/1 trunk to 4Fun-Pl · Fa0/2-15 STAFF · Fa0/21-22 APs · everything else unused. ENSA adds the phone on Fa0/16 (next block).
 
 ```
 configure terminal
@@ -465,9 +465,9 @@ no ip dhcp snooping information option
 ip arp inspection vlan 30
 ip arp inspection validate src-mac dst-mac ip
 !
-! ---- Trunk to RT1-Pl (SRWE: 5,6,30,50,60 · ENSA adds 40) ----
+! ---- Trunk to 4Fun-Pl (SRWE: 5,6,30,50,60 · ENSA adds 40) ----
 interface FastEthernet0/1
- description Trunk to RT1-Pl Gig0/1
+ description Trunk to 4Fun-Pl Gig0/1
  switchport mode trunk
  switchport nonegotiate
  switchport trunk native vlan 7

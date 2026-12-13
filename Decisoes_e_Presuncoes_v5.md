@@ -128,22 +128,22 @@ Este documento explica **porquê** a configuração (Zagreb/Zagreb_v5.md, Pula/P
 | # | Boa prática | Onde | Porquê |
 |---|---|---|---|
 | B1 | **A Gig0/2 não entra no OSPF** | 3 RT1 | Se a rede pública fosse anunciada, o destino dos túneis podia passar a ser aprendido **pelo próprio túnel** (*recursive routing*, `%TUN-5-RECURDOWN`), e o túnel ficava a cair e a subir |
-| B2 | **`passive-interface default`** + `no passive-interface` só nos túneis e uplinks | RT1-Pl, RT1-St, MLS | As redes de utilizadores são anunciadas, mas não se enviam hellos OSPF para elas. É mais seguro (ninguém forma vizinhança a partir de um PC) e gera menos tráfego |
+| B2 | **`passive-interface default`** + `no passive-interface` só nos túneis e uplinks | 4Fun-Pl, RT1-St, MLS | As redes de utilizadores são anunciadas, mas não se enviam hellos OSPF para elas. É mais seguro (ninguém forma vizinhança a partir de um PC) e gera menos tráfego |
 | B3 | **`network <IP> 0.0.0.0 area 0`** | Todos os OSPF | É o que o enunciado pede ("use the interface address") e ativa o OSPF só na interface exata |
 | B4 | **Router-IDs fixos** (1.1.1.1 … 5.5.5.5) | Todos os OSPF | Facilita a verificação e evita que o router-id mude quando o IP DHCP muda |
-| B5 | **`ip ospf network point-to-point` nas loopbacks** | RT1-Pl, RT1-St | Sem isto, o OSPF anuncia cada loopback como /32. Com isto, as outras sedes aprendem a rede com a máscara real (/24, /25, /26) |
+| B5 | **`ip ospf network point-to-point` nas loopbacks** | 4Fun-Pl, RT1-St | Sem isto, o OSPF anuncia cada loopback como /32. Com isto, as outras sedes aprendem a rede com a máscara real (/24, /25, /26) |
 | B6 | **`default-information originate`** nos 3 RT1 | 3 RT1 | Cumpre a Parte 5e. Cada cidade sai pelo **seu** router (a estática local, AD 1, ganha à O*E2, AD 110), e a rota recebida das outras serve de reserva |
 | B7 | **`ip mtu 1400` + `ip tcp adjust-mss 1360`** nos túneis | 3 RT1 | O GRE e o IPsec acrescentam cabeçalhos. Sem baixar o MTU, os pacotes grandes fragmentam ou perdem-se (por exemplo, páginas web que não abrem pelo túnel) |
 | B8 | **`tunnel source GigabitEthernet0/2`** (interface e não IP) | 3 RT1 | Como o IP vem por DHCP, o lado local adapta-se sozinho se o IP mudar |
 | B9 | **Um crypto map por interface, com seq 10 e 20** | 3 RT1 | Uma interface só aceita um crypto map. As duas VPN de cada router ficam no mesmo `CROATIA`, com entradas diferentes |
 | B10 | **`interface Gig0/2` no NAT** (em vez do IP) | 3 RT1 | As regras de PAT e de port forwarding continuam válidas se o IP DHCP mudar |
-| B11 | **`ip nat inside` também nas loopbacks** | RT1-Pl, RT1-St | A Parte 6a diz "all networks". Sem isto, o tráfego das redes simuladas não é traduzido |
+| B11 | **`ip nat inside` também nas loopbacks** | 4Fun-Pl, RT1-St | A Parte 6a diz "all networks". Sem isto, o tráfego das redes simuladas não é traduzido |
 | B12 | **SNMP limitado por ACL na community** (`snmp-server community cisco RO SNMP-SRV1`) | Todos | É a forma correta de cumprir "SNMP só a partir do Server 1" (Parte 10c) |
 | B13 | **ACL standard no `access-class` das VTY** | Todos | A forma correta de limitar o SSH (Parte 10d). As standard filtram só a origem, que é o que se quer aqui |
 | B14 | **`transport input ssh` + `login local`** | Todos | Desliga o Telnet (texto em claro) e usa utilizadores locais |
 | B15 | **RSA 2048 bits** | DHCP-Server / comuns | 1024 bits já é considerado fraco. Com 2048, o SSH v2 fica mais seguro |
 | B16 | **ACLs extended perto da origem, standard perto do destino** | GUEST/VoIP na entrada das SVIs/subinterfaces; SSH/SNMP no próprio equipamento | Regra clássica da CCNA: o tráfego proibido é descartado o mais cedo possível |
-| B17 | **`permit udp any any eq bootps`** no início das ACL GUEST e VoIP | MLS, RT1-Pl, RT1-St | Sem isto, os clientes destas VLANs não recebem IP por DHCP |
+| B17 | **`permit udp any any eq bootps`** no início das ACL GUEST e VoIP | MLS, 4Fun-Pl, RT1-St | Sem isto, os clientes destas VLANs não recebem IP por DHCP |
 | B18 | **`deny … log`** no fim das ACLs | ACL SSH, SNMP, VoIP | As tentativas recusadas aparecem no Syslog (LibreNMS), o que ajuda a mostrar que a ACL funciona |
 | B19 | **Números de sequência na ACL de SSH** (deny = 100) | Todos | Permite inserir uma linha temporária (seq 50, opcional no DHCP-Server) **antes** do `deny` e retirá-la com `no 50`, sem reescrever a ACL |
 | B20 | **Excluir do DHCP o IP virtual HSRP e os IPs reais das MLS** | DHCP-Server | Evita que o DHCP tente entregar a um telefone um IP que já está em uso por uma MLS |

@@ -11,7 +11,7 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 | `Split/Split_v5.md` | RT1-St (CUCME), SW1-St, AP1-St |
 | `Decisoes_e_Presuncoes_v5.md` | Inconsistências (E#), boas práticas (B#), presunções (P#) |
 
-> **Como usar (v5):** o endereçamento já está preenchido com um plano de exemplo (secção 2.3). Só faltam as passwords e os valores do dia (secção 2.5), que continuam como *placeholders* `<ASSIM>`. Faz *Find & Replace* (Ctrl+H no VS Code) e procura `<` para ver o que falta.
+> **Como usar (v5):** o endereçamento já está preenchido com um plano de exemplo (secção 2.3). Só faltam os valores do dia (secção 2.5), que continuam como *placeholders* `<ASSIM>`. Faz *Find & Replace* (Ctrl+H no VS Code) e procura `<` para ver o que falta.
 
 > **Legenda dos avisos ao longo dos ficheiros:**
 > 🔎 **PRESUMIDO** – não está no enunciado ou não se lê bem no desenho; confirma antes de aplicar.
@@ -30,20 +30,22 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
                   RT1-Zg            RT1-Pl             RT1-St
    Túneis GRE/IPSec: Zg–Pl (Tunnel0)  ·  Zg–St (Tunnel1)  ·  Pl–St (Tunnel1 em Pula / Split)
 
-   Zagreb:  RT1-Zg Gig0/0 ── Gig0/1 MLS1-Zg ══ Po1 (Gig0/2-3) ══ MLS2-Zg Gig0/1 ── Gig0/1 RT1-Zg
-            MLS1 Gig0/5 ── Gig0/2 SW1-Zg   MLS2 Gig0/4 ── Gig0/1 SW1-Zg
-            MLS1 Gig0/4 ── Gig0/1 SW2-Zg   MLS2 Gig0/5 ── Gig0/2 SW2-Zg
+   Zagreb:  RT1-Zg Gig0/0 ── Gi1/0/1 MLS1-Zg ══ Po1 (Gi1/0/2-3) ══ MLS2-Zg Gi1/0/1 ── Gig0/1 RT1-Zg
+            MLS1 Gi1/0/5 ── Gig0/2 SW1-Zg   MLS2 Gi1/0/4 ── Gig0/1 SW1-Zg
+            MLS1 Gi1/0/4 ── Gig0/1 SW2-Zg   MLS2 Gi1/0/5 ── Gig0/2 SW2-Zg
    Pula:    RT1-Pl Gig0/1 ── Fa0/2 SW1-Pl  (Lo0, Lo2 no router)
    Split:   RT1-St Gig0/1 ── Fa0/2 SW1-St  (Lo0, Lo2 no router)
 ```
 
 | Local | Router | Switch de acesso | Portas relevantes |
 |---|---|---|---|
-| Zagreb | RT1-Zg (Gig0/0→MLS1 Gig0/1, Gig0/1→MLS2 Gig0/1) | SW1-Zg, SW2-Zg | SW1 **Fa0/1 DHCP-SRV**, **Fa0/2 Server 1**, Fa0/10 PCA + telefone 1001 · SW2 Fa0/20 PCB + telefone 1002, Fa0/21 AP1-Zg, Fa0/23 WLC |
+| Zagreb | RT1-Zg (Gig0/0→MLS1 Gi1/0/1, Gig0/1→MLS2 Gi1/0/1) | SW1-Zg, SW2-Zg | SW1 **Fa0/1 DHCP-SRV**, **Fa0/2 Server 1**, Fa0/10 PCA + telefone 1001 · SW2 Fa0/20 PCB + telefone 1002, Fa0/21 AP1-Zg, Fa0/23 WLC |
 | Pula | RT1-Pl (Gig0/1→SW1-Pl Fa0/2) | SW1-Pl | Fa0/1 PCC, Fa0/16 telefone 2001, Fa0/21 AP1-Pl |
 | Split | RT1-St (Gig0/1→SW1-St Fa0/2) | SW1-St | Fa0/1 PCD, Fa0/16 telefone 3001, Fa0/21 AP1-St |
 
 > 🔎 **PRESUMIDO – portas:** as portas de Zagreb foram lidas do desenho do enunciado (resolução baixa). As portas de Pula e Split foram confirmadas. Verifica tudo no lab com `show cdp neighbors` e `show mac address-table`.
+
+> 🔎 **(P22) MLS = C3750E-24PD (IOS 15.2(4)E10):** as portas das MLS chamam-se **Gi1/0/X** (GigabitEthernet1/0/1–24). A Gi0/X do desenho do enunciado = Gi1/0/X.
 
 ---
 
@@ -99,8 +101,8 @@ Neste projeto as ligações entre localizações passam a ser **túneis GRE sobr
 | WIRELESS | VLAN 50 | 10.1.50.0 /24 | 10.1.50.1 | 10.1.50.2 | 10.1.50.3 |
 | GUEST | VLAN 60 | 10.1.60.0 /24 | 10.1.60.1 | 10.1.60.2 | 10.1.60.3 |
 | Gestão / native | VLAN 99 | 10.1.99.0 /24 | 10.1.99.1 | 10.1.99.2 | 10.1.99.3 |
-| RT1-Zg ↔ MLS1 | Gig0/0 ↔ Gig0/1 | 10.1.255.0 /30 | – | RT1 10.1.255.1 · MLS1 10.1.255.2 | |
-| RT1-Zg ↔ MLS2 | Gig0/1 ↔ Gig0/1 | 10.1.255.4 /30 | – | | RT1 10.1.255.5 · MLS2 10.1.255.6 |
+| RT1-Zg ↔ MLS1 | Gig0/0 ↔ Gi1/0/1 | 10.1.255.0 /30 | – | RT1 10.1.255.1 · MLS1 10.1.255.2 | |
+| RT1-Zg ↔ MLS2 | Gig0/1 ↔ Gi1/0/1 | 10.1.255.4 /30 | – | | RT1 10.1.255.5 · MLS2 10.1.255.6 |
 
 | Equipamento | IP | Rede |
 |---|---|---|
@@ -237,7 +239,7 @@ reload
 show sdm prefer
 ```
 
-> ✅ **BOA PRÁTICA – SDM nas MLS:** o template tem de suportar routing (unicast routes). Se não suportar: `sdm prefer default` (3560) / `sdm prefer advanced` (3650) e `reload`.
+> ✅ **BOA PRÁTICA – SDM nas MLS:** o template tem de suportar routing (unicast routes). Na **C3750E** do lab o template por defeito já suporta routing; se mostrar 0 unicast routes: `sdm prefer routing` e `reload` (3560: `sdm prefer default` · 3650: `sdm prefer advanced`).
 
 > Nas APs, o acesso a `clear capwap private-config` exige normalmente `debug capwap console cli` primeiro (password por defeito: `Cisco`).
 
@@ -426,7 +428,7 @@ ls backups/
 Estão todas em **[Decisoes_e_Presuncoes_v5.md](Decisoes_e_Presuncoes_v5.md)**:
 - **E1–E17**: inconsistências do enunciado e o que foi feito
 - **B1–B26**: boas práticas CCNA aplicadas
-- **P1–P21**: o que foi presumido, porquê e como confirmar
+- **P1–P22**: o que foi presumido, porquê e como confirmar
 - Perguntas para o professor
 
 ## 11. Ficheiros por cidade (passo a passo por máquina)

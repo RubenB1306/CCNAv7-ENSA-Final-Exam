@@ -161,9 +161,9 @@ Este documento explica **porquê** a configuração (Zagreb/Zagreb_v5.md, Pula/P
 | # | Presunção | Porquê | Como confirmar |
 |---|---|---|---|
 | P1 | **Plano de endereçamento de exemplo (v5):** 10.1.0.0/16 Zagreb, 10.2.0.0/16 Pula, 10.3.0.0/16 Split; 3.º octeto = VLAN; gateway .1 (HSRP .1/.2/.3); loopbacks com VLSM (/24, /25, /26); links /30 | Os valores do SRWE não estavam disponíveis. Plano feito com as regras da CCNA: redes privadas RFC 1918, um bloco resumível por cidade, VLSM, e sem sobrepor a rede da ISEP (172.16.x) nem os túneis (10.0.0.0/28) | Se usares a config do SRWE na Part 2, usa os endereços do SRWE (ficheiros v2) |
-| P2 | Portas de **Zagreb**: DHCP-Server Fa0/1, Server 1 Fa0/2, PCA+1001 Fa0/10, PCB+1002 Fa0/20, AP Fa0/21, WLC Fa0/23; ligações MLS↔SW cruzadas (Gi0/4 e Gi0/5) | Lidas do desenho do enunciado, que tem resolução baixa | `show cdp neighbors`, `show mac address-table` |
+| P2 | Portas de **Zagreb**: DHCP-Server Fa0/1, Server 1 Fa0/2, PCA+1001 Fa0/10, PCB+1002 Fa0/20, AP Fa0/21, WLC Fa0/23; ligações MLS↔SW cruzadas (Gi1/0/4 e Gi1/0/5 nas MLS) | Lidas do desenho do enunciado, que tem resolução baixa | `show cdp neighbors`, `show mac address-table` |
 | P3 | Portas de **Pula/Split**: PC Fa0/1, router Fa0/2, telefone Fa0/16, AP Fa0/21 | Confirmadas por ti | `show cdp neighbors`, `show interfaces status` |
-| P4 | As ligações **RT1-Zg ↔ MLS são portas L3** (`no switchport`) com IP próprio | O desenho mostra ligações diretas router–MLS, cada uma numa interface do router | `show run interface gi0/1` nas MLS |
+| P4 | As ligações **RT1-Zg ↔ MLS são portas L3** (`no switchport`) com IP próprio | O desenho mostra ligações diretas router–MLS, cada uma numa interface do router | `show run interface gi1/0/1` nas MLS |
 | P5 | **HSRP** entre a MLS1 e a MLS2 (vem do SRWE) | Dois MLS como gateway das mesmas VLANs = redundância de gateway | `show standby brief` |
 | P6 | Existe uma **VLAN de gestão/native** no SRWE | Os switches precisam de IP para SSH, SNMP, Syslog, NTP e Ansible, e não aparece no desenho | `show vlan brief`, `show interfaces trunk` |
 | P7 | A **VLAN 40 de Zagreb** já existia no SRWE, com `ip helper-address` | O enunciado só cria uma VLAN 40 nova em Pula e Split | `show run interface vlan 40` |
@@ -181,6 +181,7 @@ Este documento explica **porquê** a configuração (Zagreb/Zagreb_v5.md, Pula/P
 | P19 | **PCA na VLAN 20 (ADMIN)** e **PCB na VLAN 30 (STAFF)** | Zonas do desenho | `show vlan brief` |
 | P20 | **Os IPs públicos não mudam** durante o lab | Os túneis dependem deles e vêm por DHCP | Perguntar se estão reservados; se mudarem, atualizar túneis, peers, keys e ACLs VPN |
 | P21 | **RT1-Pl e RT1-St só têm Gig0/0 e Gig0/1**: Internet ISEP na **Gig0/0**, switch na Gig0/1 | Os routers físicos do lab não têm Gig0/2 (o desenho do enunciado mostra Gig0/2). O RT1-Zg mantém a Gig0/2 | `show ip interface brief` |
+| P22 | **MLS = C3750E-24PD (IOS 15.2(4)E10)**: portas **Gi1/0/X** (a Gi0/X do desenho = Gi1/0/X); `switchport trunk encapsulation dot1q` obrigatório; SDM `routing` se for preciso | Modelo confirmado por ti. Num *stack*, o 1.º número é o n.º do membro (Gi2/0/X…). O OSPF pode exigir a licença **ipservices** | `show version`, `show switch`, `show ip interface brief`, `show sdm prefer` |
 
 ---
 

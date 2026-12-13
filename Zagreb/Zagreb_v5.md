@@ -7,6 +7,7 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
 
 > **Legenda:** 🔎 **PRESUMIDO** (confirma) · ⚠️ **ENUNCIADO** (inconsistência e o que foi feito) · ✅ **BOA PRÁTICA**
 > 🔎 **(P16)** Nas MLS as interfaces podem ser `FastEthernet0/X`; no 4221 são `Gig0/0/X`. Ajusta pelo `show ip interface brief`.
+> 🔎 **(P22)** As MLS do lab são **C3750E-24PD** (IOS 15.2(4)E10): as portas chamam-se **GigabitEthernet1/0/1–24** (mais TenGigabitEthernet1/0/1–2). A Gi0/X do desenho corresponde à **Gi1/0/X**. Se o switch estiver num *stack* e não for o membro 1, o número muda (ex.: Gi2/0/X). Antes da Part 5 vê a licença com `show version` (ipbase / ipservices): se `router ospf 100` der erro, falta a licença **ipservices** (pergunta ao professor).
 
 ---
 
@@ -17,9 +18,9 @@ As presunções (**P#**) e as inconsistências do enunciado (**E#**) estão expl
                          │ Gig0/2 (DHCP)
                       RT1-Zg ──── Tunnel0 → Pula (10.0.0.1/30)
                    Gig0/0│ │Gig0/1  └─ Tunnel1 → Split (10.0.0.5/30)
-                 Gig0/1  │ │  Gig0/1
-               MLS1-Zg ══Po1 (Gig0/2-3)══ MLS2-Zg
-           Gig0/5 │   Gig0/4 ╲   ╱ Gig0/4   │ Gig0/5
+                 Gi1/0/1 │ │ Gi1/0/1
+               MLS1-Zg ══Po1 (Gi1/0/2-3)══ MLS2-Zg
+           Gi1/0/5│  Gi1/0/4╲   ╱Gi1/0/4  │Gi1/0/5
                   │           ╳             │
            Gig0/2 │   Gig0/1 ╱   ╲ Gig0/1   │ Gig0/2
                 SW1-Zg                    SW2-Zg
@@ -53,8 +54,8 @@ VLANs: 5 AP · 10 SERVERS · 20 ADMIN · 30 STAFF · 40 VOIP · 50 WIRELESS · 6
 
 | Equipamento | Interface | IP / máscara | Gateway / ligação |
 |---|---|---|---|
-| RT1-Zg | Gig0/0 | 10.1.255.1 /30 | → MLS1-Zg Gig0/1 (10.1.255.2) |
-| RT1-Zg | Gig0/1 | 10.1.255.5 /30 | → MLS2-Zg Gig0/1 (10.1.255.6) |
+| RT1-Zg | Gig0/0 | 10.1.255.1 /30 | → MLS1-Zg Gi1/0/1 (10.1.255.2) |
+| RT1-Zg | Gig0/1 | 10.1.255.5 /30 | → MLS2-Zg Gi1/0/1 (10.1.255.6) |
 | RT1-Zg | Gig0/2 | DHCP (ISEP) | Internet Connection |
 | RT1-Zg | Tunnel0 / Tunnel1 | 10.0.0.1 /30 · 10.0.0.5 /30 | → Pula 10.0.0.2 · → Split 10.0.0.6 |
 | DHCP-Server (CUCME) | Gig0/0 | 10.1.10.10 /24 | gw 10.1.10.1 |
@@ -138,11 +139,11 @@ line vty 0 15
 exit
 !
 interface GigabitEthernet0/0
- description Link to MLS1-Zg Gig0/1
+ description Link to MLS1-Zg Gi1/0/1
  ip address 10.1.255.1 255.255.255.252
  no shutdown
 interface GigabitEthernet0/1
- description Link to MLS2-Zg Gig0/1
+ description Link to MLS2-Zg Gi1/0/1
  ip address 10.1.255.5 255.255.255.252
  no shutdown
 end
@@ -351,7 +352,7 @@ delete flash:vlan.dat
 reload
 show sdm prefer
 ```
-> ✅ O template SDM tem de suportar routing. Se não suportar: `sdm prefer default` (3560) / `sdm prefer advanced` (3650) + `reload`.
+> ✅ O template SDM tem de suportar routing. Na **C3750E** (15.2(4)E10) o template `desktop default` já suporta routing; se o `show sdm prefer` mostrar 0 unicast routes: `sdm prefer routing` + `reload`.
 
 ### Passo 2 – Configuração base (Part 2 – plano v5)
 > Se tiveres a config do SRWE, cola-a em vez destes blocos (e usa os ficheiros v2).
@@ -403,13 +404,13 @@ spanning-tree vlan 5,10,20,30,40,50,60,99 root primary
 
 **2b – Ligação L3 ao RT1-Zg, EtherChannel e trunks**
 ```
-interface GigabitEthernet0/1
+interface GigabitEthernet1/0/1
  description Link to RT1-Zg Gig0/0
  no switchport
  ip address 10.1.255.2 255.255.255.252
  no shutdown
 !
-interface range GigabitEthernet0/2 - 3
+interface range GigabitEthernet1/0/2 - 3
  description EtherChannel Po1 to MLS2-Zg
  switchport trunk encapsulation dot1q
  switchport mode trunk
@@ -424,14 +425,14 @@ interface Port-channel1
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
 !
-interface GigabitEthernet0/5
+interface GigabitEthernet1/0/5
  description Trunk to SW1-Zg Gig0/2
  switchport trunk encapsulation dot1q
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
-interface GigabitEthernet0/4
+interface GigabitEthernet1/0/4
  description Trunk to SW2-Zg Gig0/1
  switchport trunk encapsulation dot1q
  switchport mode trunk
@@ -439,7 +440,7 @@ interface GigabitEthernet0/4
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
 ```
-> 🔎 `switchport trunk encapsulation dot1q` só existe nos 3560/3750. Num 3650/9300 dá erro: ignora essa linha.
+> 🔎 `switchport trunk encapsulation dot1q` só existe nos 3560/3750. Nas **C3750E** do lab é **obrigatório** (sem ele o trunk não sobe).
 > ✅ Native VLAN 99 (não a 1) e `allowed vlan` explícito: boa prática de segurança nos trunks. LACP (`mode active`) é o standard IEEE.
 
 **2c – SVIs com HSRP e DHCP relay**
@@ -518,7 +519,7 @@ end
 copy running-config startup-config
 ```
 > ✅ MLS1 é **root STP** e **HSRP Active** (priority 110) em todas as VLANs, e a MLS2 é a reserva. Assim o caminho de camada 2 e o gateway coincidem.
-> 🔎 As portas que sobram na MLS (ex.: Gi0/6 em diante) ficam `shutdown` + `switchport access vlan 999`. Ajusta o intervalo ao modelo.
+> 🔎 As portas que sobram na MLS (`interface range GigabitEthernet1/0/6 - 24` e `TenGigabitEthernet1/0/1 - 2`) ficam `shutdown` + `switchport access vlan 999`. Ajusta o intervalo ao modelo.
 
 **Verificar:** `show vlan brief`, `show etherchannel summary` (Po1 com flag **SU**), `show interfaces trunk`, `show standby brief` (só fica Active/Standby depois de a MLS2 estar configurada), `show ip interface brief`.
 
@@ -540,7 +541,7 @@ ip routing
 router ospf 100
  router-id 4.4.4.4
  passive-interface default
- no passive-interface GigabitEthernet0/1
+ no passive-interface GigabitEthernet1/0/1
  network 10.1.255.2 0.0.0.0 area 0
  network 10.1.5.2 0.0.0.0 area 0
  network 10.1.10.2 0.0.0.0 area 0
@@ -562,7 +563,7 @@ do show running-config | include ip route
 end
 show ip route
 ```
-> 🔎 **P4** Gig0/1 é uma porta L3 (`no switchport`). · ✅ Usam-se os IPs **reais** das SVIs, não o IP virtual HSRP.
+> 🔎 **P4** Gi1/0/1 é uma porta L3 (`no switchport`). · ✅ Usam-se os IPs **reais** das SVIs, não o IP virtual HSRP.
 
 ### Passo 5 – Comandos comuns (NTP → `10.1.255.1`)
 ```
@@ -663,10 +664,10 @@ Usa os blocos **2a, 2b e 2c da MLS1**, com estas trocas:
 |---|---|---|
 | `hostname` | MLS1-Zg | **MLS2-Zg** |
 | STP | `root primary` | **`root secondary`** |
-| Gig0/1 (link ao RT1) | `description Link to RT1-Zg Gig0/0` · `10.1.255.2` | **`description Link to RT1-Zg Gig0/1` · `ip address 10.1.255.6 255.255.255.252`** |
-| Gig0/2-3 / Po1 | to MLS2-Zg | **to MLS1-Zg** |
-| Gig0/4 | Trunk to SW2-Zg Gig0/1 | **Trunk to SW1-Zg Gig0/1** |
-| Gig0/5 | Trunk to SW1-Zg Gig0/2 | **Trunk to SW2-Zg Gig0/2** |
+| Gi1/0/1 (link ao RT1) | `description Link to RT1-Zg Gig0/0` · `10.1.255.2` | **`description Link to RT1-Zg Gig0/1` · `ip address 10.1.255.6 255.255.255.252`** |
+| Gi1/0/2-3 / Po1 | to MLS2-Zg | **to MLS1-Zg** |
+| Gi1/0/4 | Trunk to SW2-Zg Gig0/1 | **Trunk to SW1-Zg Gig0/1** |
+| Gi1/0/5 | Trunk to SW1-Zg Gig0/2 | **Trunk to SW2-Zg Gig0/2** |
 | IP de cada SVI | 10.1.**x**.2 | **10.1.x.3** |
 | `standby x priority` | 110 | **100** (mantém `standby x preempt`) |
 
@@ -694,7 +695,7 @@ ip routing
 router ospf 100
  router-id 5.5.5.5
  passive-interface default
- no passive-interface GigabitEthernet0/1
+ no passive-interface GigabitEthernet1/0/1
  network 10.1.255.6 0.0.0.0 area 0
  network 10.1.5.3 0.0.0.0 area 0
  network 10.1.10.3 0.0.0.0 area 0
@@ -785,13 +786,13 @@ vlan 999
 exit
 !
 interface GigabitEthernet0/2
- description Trunk to MLS1-Zg Gig0/5
+ description Trunk to MLS1-Zg Gi1/0/5
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
 interface GigabitEthernet0/1
- description Trunk to MLS2-Zg Gig0/4
+ description Trunk to MLS2-Zg Gi1/0/4
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
@@ -884,13 +885,13 @@ Igual ao do SW1-Zg.
 Usa a **base comum e as VLANs do SW1-Zg** (de `enable` até `name BLACKHOLE` / `exit`) com `hostname SW2-Zg`, e depois:
 ```
 interface GigabitEthernet0/1
- description Trunk to MLS1-Zg Gig0/4
+ description Trunk to MLS1-Zg Gi1/0/4
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
 interface GigabitEthernet0/2
- description Trunk to MLS2-Zg Gig0/5
+ description Trunk to MLS2-Zg Gi1/0/5
  switchport mode trunk
  switchport trunk native vlan 99
  switchport trunk allowed vlan 5,10,20,30,40,50,60,99

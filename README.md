@@ -1,4 +1,3 @@
-# CCNAv7-ENSA-Final-Exam
 
 # CCNAv7 ENSA – Final Exam (Zagreb · Pula · Split)
 

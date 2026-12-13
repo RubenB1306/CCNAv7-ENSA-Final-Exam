@@ -35,6 +35,10 @@ interface GigabitEthernet0/2
  description Internet Connection
  no ip address
  ip address dhcp
+ no cdp enable
+ no ip proxy-arp
+ no ip redirects
+ no ip unreachables
  no shutdown
 exit
 end
@@ -225,26 +229,41 @@ vlan 60
  name GUEST
 vlan 99
  name MGMT
+vlan 888
+ name NATIVE
+vlan 999
+ name PARKING
 exit
 !
-! ---- EtherChannel MLS1 <-> MLS2 ----
+! ---- EtherChannel MLS1 <-> MLS2 (LACP) ----
 interface range GigabitEthernet0/2 - 3
  switchport trunk encapsulation dot1q
  switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  channel-group 1 mode active
  no shutdown
 exit
 interface Port-channel1
  switchport trunk encapsulation dot1q
  switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
 !
 ! ---- Trunks to SW1-Zg and SW2-Zg ----
 interface range GigabitEthernet0/4 - 5
  switchport trunk encapsulation dot1q
  switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
  no shutdown
 end
 ```
+
+> Security on the MLS: trunks use native VLAN 888 (unused), static mode (`nonegotiate`, no DTP) and an explicit list of allowed VLANs. Shut down every unused MLS port and put it in VLAN 999 (`switchport access vlan 999` + `shutdown`). The range depends on the model, so check it with `show interfaces status`.
 
 **MLS1-Zg (HSRP active, primary root)**
 ```
@@ -481,9 +500,20 @@ end
 
 ## SW1-Zg / SW2-Zg
 
-### Part 2 – Base configuration
+### Part 2 – Base configuration + Layer 2 security
 
 First apply the common base (root README, section 6) with `hostname SW1-Zg`/`SW2-Zg` and `ntp server 10.1.255.1` (SW1) / `10.1.255.5` (SW2).
+
+Security applied (same policy as SRWE, see root README section 7):
+
+| Feature | Where |
+|---|---|
+| Port security (sticky, `restrict`) | all access ports (max 2 for one device, max 3 for PC + phone / PC + VM) |
+| PortFast + BPDU Guard | all access ports |
+| DHCP snooping | VLANs 5, 20, 30, 40, 50, 60. Trusted: uplinks + WLC |
+| Dynamic ARP Inspection | same VLANs. Trusted: uplinks + WLC |
+| DTP off, native VLAN 888 | all trunks |
+| Unused ports | VLAN 999 + `shutdown` |
 
 **SW1-Zg** (Server 1, DHCP-Server, PCA ADMIN + phone 1001)
 ```
@@ -504,31 +534,80 @@ vlan 60
  name GUEST
 vlan 99
  name MGMT
+vlan 888
+ name NATIVE
+vlan 999
+ name PARKING
 exit
 !
-interface range GigabitEthernet0/1 - 2
- description Trunks to MLS2-Zg (Gig0/1) / MLS1-Zg (Gig0/2)
- switchport mode trunk
- no shutdown
+! ---- DHCP snooping (VLAN 10 excluded: static servers + DHCP-Server) ----
+ip dhcp snooping
+ip dhcp snooping vlan 5,20,30,40,50,60
+no ip dhcp snooping information option
 !
+! ---- Dynamic ARP Inspection ----
+ip arp inspection vlan 5,20,30,40,50,60
+ip arp inspection validate src-mac dst-mac ip
+!
+interface range GigabitEthernet0/1 - 2
+ description Trunks to MLS1-Zg / MLS2-Zg
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ ip dhcp snooping trust
+ ip arp inspection trust
+ no shutdown
+exit
+!
+! ---- Access ports ----
 interface FastEthernet0/1
- description Server 1 (Syslog/SNMP)
+ description Server 1 (Syslog/SNMP/LibreNMS)
  switchport mode access
  switchport access vlan 10
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 3
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
 interface FastEthernet0/2
  description DHCP-Server / CUCME
  switchport mode access
  switchport access vlan 10
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
-!
+ spanning-tree bpduguard enable
+ no shutdown
 interface FastEthernet0/10
  description PCA + IP Phone 1001
  switchport mode access
  switchport access vlan 20
  switchport voice vlan 40
  mls qos trust cos
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 3
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
+!
+! ---- Unused ports -> parking VLAN, shut down ----
+interface range FastEthernet0/3 - 9 , FastEthernet0/11 - 24
+ switchport mode access
+ switchport access vlan 999
+ shutdown
 !
 interface Vlan99
  description Management
@@ -541,6 +620,7 @@ copy running-config startup-config
 ```
 
 > In the topology, Server 1 and the DHCP-Server are both shown connected to an "Fa0/2". Check which ports they use in the lab and adjust (both go in VLAN 10).
+> VLAN 10 is left out of DHCP snooping and DAI on purpose: its devices have static IPs and the DHCP-Server replies come from an access port. Enabling it there would drop the DHCP offers.
 
 **SW2-Zg** (PCB STAFF + phone 1002, AP, WLC)
 ```
@@ -561,32 +641,79 @@ vlan 60
  name GUEST
 vlan 99
  name MGMT
+vlan 888
+ name NATIVE
+vlan 999
+ name PARKING
 exit
 !
-interface range GigabitEthernet0/1 - 2
- description Trunks to MLS1-Zg (Gig0/1) / MLS2-Zg (Gig0/2)
- switchport mode trunk
- no shutdown
+! ---- DHCP snooping (VLAN 10 excluded: static servers + DHCP-Server) ----
+ip dhcp snooping
+ip dhcp snooping vlan 5,20,30,40,50,60
+no ip dhcp snooping information option
 !
+! ---- Dynamic ARP Inspection ----
+ip arp inspection vlan 5,20,30,40,50,60
+ip arp inspection validate src-mac dst-mac ip
+!
+interface range GigabitEthernet0/1 - 2
+ description Trunks to MLS1-Zg / MLS2-Zg
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
+ switchport trunk allowed vlan 5,10,20,30,40,50,60,99
+ ip dhcp snooping trust
+ ip arp inspection trust
+ no shutdown
+exit
+!
+! ---- Access ports ----
 interface FastEthernet0/20
  description PCB + IP Phone 1002
  switchport mode access
  switchport access vlan 30
  switchport voice vlan 40
  mls qos trust cos
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 3
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
-!
+ spanning-tree bpduguard enable
+ no shutdown
 interface FastEthernet0/21
- description AP1-Zg
+ description AP1-Zg (local mode)
  switchport mode access
  switchport access vlan 5
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
 !
+! ---- WLC (trunk, trusted: the WLC relays wireless clients' DHCP) ----
 interface FastEthernet0/23
  description WLC Port 1
  switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
  switchport trunk allowed vlan 5,50,60
+ ip dhcp snooping trust
+ ip arp inspection trust
+ spanning-tree portfast trunk
  no shutdown
+!
+! ---- Unused ports -> parking VLAN, shut down ----
+interface range FastEthernet0/1 - 19 , FastEthernet0/22 , FastEthernet0/24
+ switchport mode access
+ switchport access vlan 999
+ shutdown
 !
 interface Vlan99
  description Management
@@ -597,6 +724,22 @@ ip default-gateway 10.1.99.1
 end
 copy running-config startup-config
 ```
+
+### Security verification
+
+```
+show port-security
+show port-security interface fa0/10
+show ip dhcp snooping
+show ip dhcp snooping binding
+show ip arp inspection
+show ip arp inspection statistics
+show interfaces trunk
+show spanning-tree summary
+show interfaces status
+```
+
+> If a port goes into **err-disabled** (BPDU guard) or ARP traffic gets dropped: `show interfaces status err-disabled`, then `shutdown` / `no shutdown` on the port. To reset the sticky MACs: `clear port-security sticky interface fa0/X`.
 
 ---
 
@@ -752,8 +895,9 @@ In the **startup wizard** (after `reset system`):
 | Management Interface DHCP Server | 10.1.10.20 |
 | Username / password | admin / Cisco123 (or whatever the instructor specifies) |
 
-Then, in the CLI:
+Then, in the CLI (AireOS has no `!` comments, so paste each block on its own):
 
+**Dynamic interfaces**
 ```
 config interface create wireless 50
 config interface address dynamic-interface wireless 10.1.50.10 255.255.255.0 10.1.50.1
@@ -763,24 +907,131 @@ config interface create guest 60
 config interface address dynamic-interface guest 10.1.60.10 255.255.255.0 10.1.60.1
 config interface port guest 1
 config interface dhcp dynamic-interface guest primary 10.1.10.20
-!
+```
+
+**WLANs (WPA2-PSK)**
+```
 config wlan create 1 WIRELESS WIRELESS
 config wlan interface 1 wireless
 config wlan security wpa akm 802.1x disable 1
 config wlan security wpa akm psk set-key ascii Cr0at1a2026 1
 config wlan security wpa akm psk enable 1
+config wlan flexconnect local-switching 1 enable
 config wlan enable 1
-!
 config wlan create 2 GUEST GUEST
 config wlan interface 2 guest
 config wlan security wpa akm 802.1x disable 2
 config wlan security wpa akm psk set-key ascii Gu3st2026 2
 config wlan security wpa akm psk enable 2
+config wlan flexconnect local-switching 2 enable
 config wlan enable 2
 save config
 ```
 
-> The Pula and Split APs find the WLC through `option 43` in the AP pools. In *local* mode their wireless traffic is sent over CAPWAP to Zagreb, so clients get Zagreb IPs (10.1.50.x / 10.1.60.x). If you want clients to get local IPs (10.2.50.x, 10.3.50.x…), the branch APs have to be in **FlexConnect** mode with local switching (one AP Group per site, as in the previous project).
+> `flexconnect local-switching` only affects APs in FlexConnect mode (Pula and Split). The Zagreb AP stays in *local* mode and sends its traffic to the WLC.
+
+**AP names and AP Groups**
+
+Check the current AP names with `show ap summary` and rename them (each AP reboots after joining a group):
+```
+config ap name AP1-Zg <CURRENT_NAME_AP_ZAGREB>
+config ap name AP1-Pl <CURRENT_NAME_AP_PULA>
+config ap name AP1-St <CURRENT_NAME_AP_SPLIT>
+config wlan apgroup add Zagreb-APs Zagreb-HQ
+config wlan apgroup add Pula-APs Pula-BR
+config wlan apgroup add Split-APs Split-BR
+config wlan apgroup interface-mapping add Zagreb-APs 1 wireless
+config wlan apgroup interface-mapping add Zagreb-APs 2 guest
+config wlan apgroup interface-mapping add Pula-APs 1 wireless
+config wlan apgroup interface-mapping add Pula-APs 2 guest
+config wlan apgroup interface-mapping add Split-APs 1 wireless
+config wlan apgroup interface-mapping add Split-APs 2 guest
+config ap group-name Zagreb-APs AP1-Zg
+config ap group-name Pula-APs AP1-Pl
+config ap group-name Split-APs AP1-St
+save config
+```
+
+**FlexConnect on the branch APs** (wireless clients get local IPs: 10.2.50.x / 10.2.60.x in Pula, 10.3.x.x in Split)
+```
+config ap mode flexconnect AP1-Pl
+config ap mode flexconnect AP1-St
+```
+Wait for both APs to rejoin (`show ap summary`), then:
+```
+config ap flexconnect vlan enable AP1-Pl
+config ap flexconnect vlan native 5 AP1-Pl
+config ap flexconnect vlan wlan 1 50 AP1-Pl
+config ap flexconnect vlan wlan 2 60 AP1-Pl
+config ap flexconnect vlan enable AP1-St
+config ap flexconnect vlan native 5 AP1-St
+config ap flexconnect vlan wlan 1 50 AP1-St
+config ap flexconnect vlan wlan 2 60 AP1-St
+save config
+```
+
+> For this to work the branch AP ports (SW1-Pl / SW1-St Fa0/21) are **trunks** with native VLAN 5. That is already in the Pula and Split files.
+
+### Part 10c/d – Management access restriction (CPU ACL)
+
+Same rules as the IOS devices: SSH only from ADMIN/STAFF, SNMP only from Server 1, everything else (CAPWAP, HTTPS, ping…) allowed.
+```
+config acl create MGMT-ACL
+config acl rule add MGMT-ACL 1
+config acl rule source address MGMT-ACL 1 10.1.20.0 255.255.255.0
+config acl rule destination address MGMT-ACL 1 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 1 6
+config acl rule destination port range MGMT-ACL 1 22 22
+config acl rule direction MGMT-ACL 1 in
+config acl rule action MGMT-ACL 1 permit
+config acl rule add MGMT-ACL 2
+config acl rule source address MGMT-ACL 2 10.1.30.0 255.255.255.0
+config acl rule destination address MGMT-ACL 2 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 2 6
+config acl rule destination port range MGMT-ACL 2 22 22
+config acl rule direction MGMT-ACL 2 in
+config acl rule action MGMT-ACL 2 permit
+config acl rule add MGMT-ACL 3
+config acl rule source address MGMT-ACL 3 10.2.30.0 255.255.255.0
+config acl rule destination address MGMT-ACL 3 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 3 6
+config acl rule destination port range MGMT-ACL 3 22 22
+config acl rule direction MGMT-ACL 3 in
+config acl rule action MGMT-ACL 3 permit
+config acl rule add MGMT-ACL 4
+config acl rule source address MGMT-ACL 4 10.3.30.0 255.255.255.0
+config acl rule destination address MGMT-ACL 4 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 4 6
+config acl rule destination port range MGMT-ACL 4 22 22
+config acl rule direction MGMT-ACL 4 in
+config acl rule action MGMT-ACL 4 permit
+config acl rule add MGMT-ACL 5
+config acl rule destination address MGMT-ACL 5 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 5 6
+config acl rule destination port range MGMT-ACL 5 22 22
+config acl rule direction MGMT-ACL 5 in
+config acl rule action MGMT-ACL 5 deny
+config acl rule add MGMT-ACL 6
+config acl rule source address MGMT-ACL 6 10.1.10.10 255.255.255.255
+config acl rule destination address MGMT-ACL 6 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 6 17
+config acl rule destination port range MGMT-ACL 6 161 161
+config acl rule direction MGMT-ACL 6 in
+config acl rule action MGMT-ACL 6 permit
+config acl rule add MGMT-ACL 7
+config acl rule destination address MGMT-ACL 7 10.1.5.10 255.255.255.255
+config acl rule protocol MGMT-ACL 7 17
+config acl rule destination port range MGMT-ACL 7 161 161
+config acl rule direction MGMT-ACL 7 in
+config acl rule action MGMT-ACL 7 deny
+config acl rule add MGMT-ACL 8
+config acl rule action MGMT-ACL 8 permit
+config acl apply MGMT-ACL
+config acl cpu MGMT-ACL both
+config network ssh enable
+config network telnet disable
+save config
+```
 
 ### Part 8/9 – SNMP, Syslog and NTP
 
@@ -796,6 +1047,18 @@ config syslog 10.1.10.10
 config logging syslog level informational
 config time ntp server 1 10.1.255.5
 save config
+```
+
+### WLC verification
+
+```
+show ap summary
+show wlan summary
+show wlan apgroups
+show ap config general AP1-Pl
+show client summary
+show acl cpu
+show acl detailed MGMT-ACL
 ```
 
 ```

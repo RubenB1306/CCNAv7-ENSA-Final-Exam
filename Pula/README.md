@@ -87,6 +87,10 @@ interface GigabitEthernet0/2
  description Internet Connection
  no ip address
  ip address dhcp
+ no cdp enable
+ no ip proxy-arp
+ no ip redirects
+ no ip unreachables
  no shutdown
 exit
 end
@@ -343,9 +347,18 @@ ping 10.0.0.10
 
 ## SW1-Pl
 
-### Part 2 + Step 3 – Base configuration (with VLAN 40)
+### Part 2 + Step 3 – Base configuration (with VLAN 40) + Layer 2 security
 
 First apply the common base (root README, section 6) with `hostname SW1-Pl` and `ntp server 10.0.0.1`.
+
+| Feature | Where |
+|---|---|
+| Port security (sticky, `restrict`) | Fa0/1 (max 2), Fa0/16 (max 3: phone + PC) |
+| PortFast + BPDU Guard | access ports + AP port |
+| DHCP snooping | VLANs 5, 30, 40, 50, 60. Trusted: Fa0/2 (router, which is the DHCP server) |
+| Dynamic ARP Inspection | same VLANs. Trusted: Fa0/2 and Fa0/21 (FlexConnect AP) |
+| DTP off, native VLAN 888 | trunk to RT1-Pl |
+| Unused ports | VLAN 999 + `shutdown` |
 
 ```
 configure terminal
@@ -361,33 +374,80 @@ vlan 60
  name GUEST
 vlan 99
  name MGMT
+vlan 888
+ name NATIVE
+vlan 999
+ name PARKING
 exit
 !
+! ---- DHCP snooping + DAI ----
+ip dhcp snooping
+ip dhcp snooping vlan 5,30,40,50,60
+no ip dhcp snooping information option
+ip arp inspection vlan 5,30,40,50,60
+ip arp inspection validate src-mac dst-mac ip
+!
+! ---- Trunk to RT1-Pl (router-on-a-stick) ----
 interface FastEthernet0/2
- description Trunk to RT1-Pl
+ description Trunk to RT1-Pl Gig0/1
  switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 888
  switchport trunk allowed vlan 5,30,40,50,60,99
+ ip dhcp snooping trust
+ ip arp inspection trust
  no shutdown
 !
+! ---- PCC (STAFF) ----
 interface FastEthernet0/1
- description PC STAFF
+ description PCC - STAFF
  switchport mode access
  switchport access vlan 30
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
 !
+! ---- IP phone 2001 (+ PC behind it) ----
 interface FastEthernet0/16
  description IP Phone 2001
  switchport mode access
  switchport access vlan 30
  switchport voice vlan 40
  mls qos trust cos
+ switchport nonegotiate
+ switchport port-security
+ switchport port-security maximum 3
+ switchport port-security mac-address sticky
+ switchport port-security violation restrict
+ ip dhcp snooping limit rate 15
  spanning-tree portfast
+ spanning-tree bpduguard enable
+ no shutdown
 !
+! ---- AP1-Pl in FlexConnect: trunk, native VLAN 5 (AP management) ----
 interface FastEthernet0/21
- description AP1-Pl
+ description AP1-Pl (FlexConnect)
+ switchport mode trunk
+ switchport nonegotiate
+ switchport trunk native vlan 5
+ switchport trunk allowed vlan 5,50,60
+ ip arp inspection trust
+ ip dhcp snooping limit rate 30
+ spanning-tree portfast trunk
+ spanning-tree bpduguard enable
+ no shutdown
+!
+! ---- Unused ports -> parking VLAN, shut down ----
+interface range FastEthernet0/3 - 15 , FastEthernet0/17 - 20 , FastEthernet0/22 - 24 , GigabitEthernet0/1 - 2
  switchport mode access
- switchport access vlan 5
- spanning-tree portfast
+ switchport access vlan 999
+ shutdown
 !
 interface Vlan99
  description Management
@@ -395,13 +455,20 @@ interface Vlan99
  no shutdown
 exit
 ip default-gateway 10.2.99.1
-!
-! Shut down unused ports
-interface range FastEthernet0/3 - 15 , FastEthernet0/17 - 20 , FastEthernet0/22 - 24
- shutdown
 end
 copy running-config startup-config
+```
+
+> The AP port is the only trunk with native VLAN 5. A FlexConnect AP talks to the WLC untagged (VLAN 5) and sends the wireless clients tagged in VLAN 50 / 60.
+
+### SW1-Pl verification
+
+```
 show vlan brief
 show interfaces trunk
 show interfaces fa0/16 switchport
+show port-security
+show ip dhcp snooping binding
+show ip arp inspection statistics
+show interfaces status err-disabled
 ```

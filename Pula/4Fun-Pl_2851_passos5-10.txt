@@ -9,7 +9,7 @@ crypto isakmp policy 100
  group 5
 exit
 crypto isakmp key z4gr3bPvl4 address 172.16.201.81
-crypto isakmp key Pvl4$pl1t address 172.16.201.85
+crypto isakmp key Pvl4$pl1t address 172.16.201.90
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
 exit
 ip access-list extended VPN-PL-ZG
@@ -17,7 +17,7 @@ ip access-list extended VPN-PL-ZG
  deny ip any any
 exit
 ip access-list extended VPN-PL-ST
- permit gre host 172.16.201.91 host 172.16.201.85
+ permit gre host 172.16.201.91 host 172.16.201.90
  deny ip any any
 exit
 crypto map CROATIA 10 ipsec-isakmp
@@ -28,7 +28,7 @@ crypto map CROATIA 10 ipsec-isakmp
 exit
 crypto map CROATIA 20 ipsec-isakmp
  description VPN Pula-Split
- set peer 172.16.201.85
+ set peer 172.16.201.90
  set transform-set TSET
  match address VPN-PL-ST
 exit
@@ -46,7 +46,7 @@ interface Tunnel1
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/0
- tunnel destination 172.16.201.85
+ tunnel destination 172.16.201.90
 exit
 interface GigabitEthernet0/0
  crypto map CROATIA

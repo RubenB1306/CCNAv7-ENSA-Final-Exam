@@ -60,7 +60,7 @@ These are the values used by the `*_v5-nopass.md` files (10.x plan). Before past
 
 | Placeholder | How to get it | Value | Filled in by / time |
 |---|---|---|---|
-| `<PUB_ST>` | Grila-ST: `show ip interface brief` → IP of **Gig0/0** | **172.16.201.85** | After the securityk9 reload |
+| `<PUB_ST>` | Grila-ST: `show ip interface brief` → IP of **Gig0/0** | **172.16.201.89** | 14/12, on the replacement Cisco 2921 |
 | `<GW_ISP_ST>` | Grila-ST: `show dhcp lease` → *Default Gateway addr* | **172.16.201.254** | 13/12 21:59 |
 | Gig0/0 mask | Grila-ST: `show dhcp lease` → *Subnet mask* | 255.255.255.0 (ISEP network 172.16.201.0/24) | 13/12 21:59 |
 | `<MAC_TEL_3001>` | Grila-ST: `show ephone` (phone on SW1-St Fa0/16), format `xxxx.xxxx.xxxx` | | |
@@ -74,8 +74,8 @@ Once the three `PUB` values above are filled in, each site can check its lines a
 | Tunnel | Key | Zagreb side | Other side |
 |---|---|---|---|
 | Zagreb ↔ Pula | `z4gr3bPvl4` | Tunnel0 10.0.0.1 → destination `172.16.201.87` | 4Fun-Pl Tunnel0 10.0.0.2 → destination `172.16.201.81` |
-| Zagreb ↔ Split | `z4gr3b$pl1t` | Tunnel1 10.0.0.5 → destination `172.16.201.85` | Grila-ST Tunnel0 10.0.0.6 → destination `172.16.201.81` |
-| Pula ↔ Split | `Pvl4$pl1t` | – | 4Fun-Pl Tunnel1 10.0.0.9 → `172.16.201.85` · Grila-ST Tunnel1 10.0.0.10 → `172.16.201.87` |
+| Zagreb ↔ Split | `z4gr3b$pl1t` | Tunnel1 10.0.0.5 → destination `172.16.201.89` | Grila-ST Tunnel0 10.0.0.6 → destination `172.16.201.81` |
+| Pula ↔ Split | `Pvl4$pl1t` | – | 4Fun-Pl Tunnel1 10.0.0.9 → `172.16.201.89` · Grila-ST Tunnel1 10.0.0.10 → `172.16.201.87` |
 
 Tunnel source: RT1-Zg **Gig0/2** · 4Fun-Pl **Gig0/0** · Grila-ST **Gig0/0**.
 

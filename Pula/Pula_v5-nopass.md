@@ -362,6 +362,8 @@ end
 > ⚠️ **E4** "Dynamic NAT" com um único IP DHCP → **PAT**. ✅ As loopbacks também são "redes" a traduzir (Part 6a).
 
 ### Passo 8 – Telefonia CUCME (Part 7)
+> ⚠️ **Hardware:** o router de Pula tem de suportar CUCME (`telephony-service`). Um **Cisco 1941 (série 1900) NÃO serve**: só tem os pacotes `datak9` e `securityk9`, sem `uck9`. Em 14/12 o 4Fun-Pl passou para um **Cisco 2851** (IOS 15.1 ADVENTERPRISEK9, já traz voz e cripto, sem licenças a ativar). Com a troca, o IP da Gig0/0 passou a **172.16.201.91** (ver `LAB_VALUES.md`) e Zagreb/Split tiveram de atualizar o peer de Pula.
+> 🔎 No 2851: `max-ephones` aceita no máximo **110** (ver com `max-ephones ?`); o ficheiro `CP7912080004SCCP080108A.sbin` já estava no flash (`dir flash: | include 7912`), por isso o `copy http` (que dava `I/O error`) não foi preciso. Se o `create cnf-files` disser "re-issue later", repetir passado um minuto.
 ```
 copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
 !

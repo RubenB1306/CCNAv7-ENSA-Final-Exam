@@ -1,0 +1,182 @@
+! 4Fun-Pl (Cisco 2851) - passos 5 a 10 - Gig0/0 = 172.16.201.91
+! Colar um bloco de cada vez (entre as linhas "! ====").
+! ==== PASSO 5 - VPN ====
+configure terminal
+crypto isakmp policy 100
+ encryption aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address 172.16.201.81
+crypto isakmp key Pvl4$pl1t address 172.16.201.85
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+exit
+ip access-list extended VPN-PL-ZG
+ permit gre host 172.16.201.91 host 172.16.201.81
+ deny ip any any
+exit
+ip access-list extended VPN-PL-ST
+ permit gre host 172.16.201.91 host 172.16.201.85
+ deny ip any any
+exit
+crypto map CROATIA 10 ipsec-isakmp
+ description VPN Pula-Zagreb
+ set peer 172.16.201.81
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ description VPN Pula-Split
+ set peer 172.16.201.85
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+interface Tunnel0
+ description VPN Pula-Zagreb
+ ip address 10.0.0.2 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/0
+ tunnel destination 172.16.201.81
+exit
+interface Tunnel1
+ description VPN Pula-Split
+ ip address 10.0.0.9 255.255.255.252
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/0
+ tunnel destination 172.16.201.85
+exit
+interface GigabitEthernet0/0
+ crypto map CROATIA
+end
+! ==== PASSO 6 - OSPF ====
+configure terminal
+ip route 0.0.0.0 0.0.0.0 172.16.201.254
+router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel0
+ no passive-interface Tunnel1
+ network 10.0.0.2 0.0.0.0 area 0
+ network 10.0.0.9 0.0.0.0 area 0
+ network 10.2.100.1 0.0.0.0 area 0
+ network 10.2.102.1 0.0.0.0 area 0
+ network 10.2.5.1 0.0.0.0 area 0
+ network 10.2.30.1 0.0.0.0 area 0
+ network 10.2.40.1 0.0.0.0 area 0
+ network 10.2.50.1 0.0.0.0 area 0
+ network 10.2.60.1 0.0.0.0 area 0
+ network 10.2.99.1 0.0.0.0 area 0
+ default-information originate
+end
+! ==== PASSO 7 - NAT ====
+configure terminal
+ip access-list standard NAT-INSIDE
+ permit 10.1.0.0 0.0.255.255
+ permit 10.2.0.0 0.0.255.255
+ permit 10.3.0.0 0.0.255.255
+ permit 10.0.0.0 0.0.0.15
+exit
+interface GigabitEthernet0/1.5
+ ip nat inside
+interface GigabitEthernet0/1.30
+ ip nat inside
+interface GigabitEthernet0/1.40
+ ip nat inside
+interface GigabitEthernet0/1.50
+ ip nat inside
+interface GigabitEthernet0/1.60
+ ip nat inside
+interface GigabitEthernet0/1.99
+ ip nat inside
+interface Loopback0
+ ip nat inside
+interface Loopback2
+ ip nat inside
+interface GigabitEthernet0/0
+ ip nat outside
+exit
+ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0 overload
+end
+! ==== PASSO 8 - CUCME (antes: telephony-service -> max-ephones ? e usar o maximo) ====
+configure terminal
+telephony-service
+ max-dn 128
+ ip source-address 10.2.40.1 port 2000
+ system message CROATIA - PULA
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+tftp-server flash:CP7912080004SCCP080108A.sbin
+ephone-dn 1
+ number 2001
+exit
+dial-peer voice 1000 voip
+ description OUTGOING CALLS ZAGREB
+ destination-pattern 1...
+ session target ipv4:10.1.10.10
+exit
+dial-peer voice 3000 voip
+ description OUTGOING CALLS SPLIT
+ destination-pattern 3...
+ session target ipv4:10.3.40.1
+end
+! ==== PASSO 9 - COMUNS ====
+configure terminal
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+service timestamps log datetime msec localtime show-timezone
+service timestamps debug datetime msec localtime show-timezone
+ntp server 10.0.0.1
+ip access-list standard SNMP-SRV1
+ permit host 10.1.10.20
+ deny any log
+exit
+snmp-server community cisco RO SNMP-SRV1
+snmp-server location Pula-BR
+snmp-server contact admin@croatia.local
+snmp-server enable traps
+snmp-server host 10.1.10.20 version 2c cisco
+logging host 10.1.10.20
+logging trap informational
+logging on
+ip access-list standard SSH-ADMIN-STAFF
+ 10 permit 10.1.20.0 0.0.0.255
+ 20 permit 10.1.30.0 0.0.0.255
+ 30 permit 10.2.30.0 0.0.0.255
+ 40 permit 10.3.30.0 0.0.0.255
+ 100 deny any log
+exit
+line vty 0 15
+ transport input ssh
+ login local
+ access-class SSH-ADMIN-STAFF in
+end
+! ==== PASSO 10 - ACLs ====
+configure terminal
+ip access-list extended GUEST-IN
+ permit udp any any eq bootps
+ permit udp any any eq domain
+ deny ip any 10.1.0.0 0.0.255.255
+ deny ip any 10.2.0.0 0.0.255.255
+ deny ip any 10.3.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ permit ip any any
+exit
+ip access-list extended VOIP-IN
+ permit udp any any eq bootps
+ permit ip any 10.1.0.0 0.0.255.255
+ permit ip any 10.2.0.0 0.0.255.255
+ permit ip any 10.3.0.0 0.0.255.255
+ permit ip any 10.0.0.0 0.0.0.15
+ deny ip any any log
+exit
+interface GigabitEthernet0/1.60
+ ip access-group GUEST-IN in
+interface GigabitEthernet0/1.40
+ ip access-group VOIP-IN in
+end
+copy running-config startup-config

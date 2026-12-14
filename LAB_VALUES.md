@@ -49,7 +49,7 @@ These are the values used by the `*_v5-nopass.md` files (10.x plan). Before past
 
 | Placeholder | How to get it | Value | Filled in by / time |
 |---|---|---|---|
-| `<PUB_PL>` | 4Fun-Pl: `show ip interface brief` → IP of **Gig0/0** | **172.16.201.91** | 13/12 22:33 (changed from .82 – update the tunnels!) |
+| `<PUB_PL>` | 4Fun-Pl: `show ip interface brief` → IP of **Gig0/0** | **172.16.201.91** | 14/12 01:13 (new router 2851; was .87 – update the tunnels!) |
 | `<GW_ISP_PL>` | 4Fun-Pl: `show dhcp lease` → *Default Gateway addr* | **172.16.201.254** | 13/12 21:42 |
 | Gig0/0 mask | 4Fun-Pl: `show dhcp lease` → *Subnet mask* | 255.255.255.0 (ISEP network 172.16.201.0/24, DHCP server 172.16.201.254, lease 4 h) | 13/12 21:42 |
 | `<MAC_TEL_2001>` | 4Fun-Pl: `show ephone` (phone on SW1-Pl Fa0/16), format `xxxx.xxxx.xxxx` | | |

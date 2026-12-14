@@ -358,12 +358,12 @@ ephone 1
 dial-peer voice 1000 voip
  description OUTGOING CALLS ZAGREB
  destination-pattern 1...
- session-target ipv4:172.20.7.40
+ session target ipv4:172.20.7.40
 exit
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:172.20.11.65
+ session target ipv4:172.20.11.65
 exit
 end
 ```

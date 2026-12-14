@@ -399,12 +399,12 @@ ephone 1
 dial-peer voice 1000 voip
  description OUTGOING CALLS ZAGREB
  destination-pattern 1...
- session-target ipv4:10.1.10.10
+ session target ipv4:10.1.10.10
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:10.3.40.1
+ session target ipv4:10.3.40.1
 exit
 telephony-service
  create cnf-files

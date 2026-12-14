@@ -635,12 +635,12 @@ ephone 2
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:<PL_V40_GW>
+ session target ipv4:<PL_V40_GW>
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:<ST_V40_GW>
+ session target ipv4:<ST_V40_GW>
 exit
 telephony-service
  create cnf-files

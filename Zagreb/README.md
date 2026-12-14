@@ -1106,12 +1106,12 @@ ephone 2
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:172.20.11.65
+ session target ipv4:172.20.11.65
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:172.20.13.65
+ session target ipv4:172.20.13.65
 exit
 end
 ```

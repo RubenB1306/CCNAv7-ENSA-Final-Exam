@@ -1396,12 +1396,12 @@ ephone 2
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:10.2.40.1
+ session target ipv4:10.2.40.1
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
- session-target ipv4:10.3.40.1
+ session target ipv4:10.3.40.1
 exit
 telephony-service
  create cnf-files

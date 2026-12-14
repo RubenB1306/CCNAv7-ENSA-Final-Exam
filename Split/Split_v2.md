@@ -290,12 +290,12 @@ ephone 1
 dial-peer voice 1000 voip
  description OUTGOING CALLS ZAGREB
  destination-pattern 1...
- session-target ipv4:<IP_DHCP_SRV>
+ session target ipv4:<IP_DHCP_SRV>
 exit
 dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
- session-target ipv4:<PL_V40_GW>
+ session target ipv4:<PL_V40_GW>
 exit
 telephony-service
  create cnf-files

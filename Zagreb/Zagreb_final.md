@@ -22,7 +22,7 @@ Os valores vêm todos dos enunciados. Os IPs de cada host foram escolhidos dentr
 
 > Os IPs públicos vêm por DHCP da ISEP (lease 4 h). Confirmem sempre `show ip interface brief` e `show dhcp lease` nos 3 routers antes da Part 4. Se um router reiniciar e mudar de IP, atualizar `tunnel destination`, `set peer`, `crypto isakmp key` e crypto ACL nos outros dois routers.
 >
-> **Foco ENSA:** IPv6 (SDM/DHCPv6) e segurança L2 avançada do SRWE (DAI, DHCP Snooping, Port-Security) **não são avaliados no ENSA** e costumam causar bloqueios no rack — foram retirados do fluxo principal (ficam opcionais na secção 12, só se sobrar tempo).
+> **O que fica de fora do SRWE:** o IPv6 (SDM/DHCPv6) não é configurado, porque não será avaliado; os endereços ficam só nas tabelas. O `exec-timeout` fica a 15 minutos em vez dos 30 segundos do SRWE 3h. O port-security, o DHCP snooping e o DAI **são aplicados** (secção 5, SRWE Part 10).
 
 ---
 
@@ -63,6 +63,37 @@ Link-local (SRWE Part 6d): RT1-Zg FE80::1 · MLS1 FE80::2 · MLS2 FE80::3 · DHC
 > - O RT1-Zg é um **2911** (Gig0/0, Gig0/1 e Gig0/2 como no desenho). Se for um 4221/4451, usar `Gig0/0/0`, `Gig0/0/1`, `Gig0/0/2`.
 > - O **DHCP-SRV** é um router físico (confirmar se o cabo para `SW1-Zg Fa0/1` entra em **`Gig0/0`** ou **`Gig0/1`**).
 > - O **WLC1-Zg** corre numa **VM OVA (vWLC)** ligada à `SW2-Zg Fa0/23` (ver secção 7).
+
+---
+
+## 1B. 📗 ENSA Part 1 – limpar os equipamentos (igual à SRWE Part 2)
+
+> ⚠️ **Isto apaga a configuração toda.** Antes, guardem o que lá estiver (`show running-config`) e confirmem que ninguém precisa. Se o `reload` perguntar se quer gravar (*Save?*), responder **no**. Escrever um comando de cada vez, porque pedem confirmação.
+
+**Routers** (RT1-Zg e DHCP-SRV)
+```
+enable
+erase startup-config
+reload
+```
+
+**Switches** (MLS1-Zg, MLS2-Zg, SW1-Zg e SW2-Zg)
+```
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+```
+Depois de o switch arrancar, ver o template SDM:
+```
+enable
+show sdm prefer
+```
+À pergunta *initial configuration dialog*, responder **no**.
+
+**WLC:** reiniciar pela consola, carregar em **ESC** no arranque e escolher a opção **5 (Clear Configuration)**. Em alternativa, com login feito: `clear config` e depois `reset system`.
+
+**AP1-Zg:** ligar com o botão **MODE** carregado 30 segundos (secção 8).
 
 ---
 
@@ -321,6 +352,10 @@ interface GigabitEthernet0/0
  ip nat inside
 interface GigabitEthernet0/1
  ip nat inside
+interface Tunnel0
+ ip nat inside
+interface Tunnel1
+ ip nat inside
 interface GigabitEthernet0/2
  ip nat outside
 exit
@@ -331,6 +366,7 @@ ip nat inside source static tcp 172.20.7.40 22 interface GigabitEthernet0/2 22
 end
 ```
 > 📗 6a: `172.20.0.0 0.0.15.255` abrange as três cidades (172.20.0.0/21, 172.20.8.0/22 e 172.20.12.0/23) e `10.0.0.0 0.0.0.15` os túneis.
+> 📗 6a: o `ip nat inside` nos túneis deixa este router traduzir também as redes das outras cidades ("translated in any of the routers RT1").
 > ⚠️ 6b pede "dynamic NAT", mas só há um IP público (o da Gig0/2), por isso é NAT dinâmico com `overload` (PAT).
 > 📗 6e: num PC da rede ISEP ACADEMY, abrir `http://<PUB_ZG>` e `https://<PUB_ZG>`.
 
@@ -570,6 +606,7 @@ router ospf 100
  router-id 4.4.4.4
  passive-interface default
  no passive-interface GigabitEthernet1/0/1
+ no passive-interface Vlan6
  network 172.20.7.98 0.0.0.0 area 0
  network 172.20.7.66 0.0.0.0 area 0
  network 172.20.7.2 0.0.0.0 area 0
@@ -591,6 +628,7 @@ router ospf 100
  router-id 5.5.5.5
  passive-interface default
  no passive-interface GigabitEthernet1/0/1
+ no passive-interface Vlan6
  network 172.20.7.102 0.0.0.0 area 0
  network 172.20.7.67 0.0.0.0 area 0
  network 172.20.7.3 0.0.0.0 area 0
@@ -605,7 +643,7 @@ show ip ospf neighbor
 ```
 *(Se existirem rotas estáticas antigas da SRWE 11b, remover após OSPF FULL: `no ip route 0.0.0.0 0.0.0.0 172.20.7.101` e `no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1`.)*
 > 📗 5b "use the interface address": `network <IP real da interface> 0.0.0.0`. É o IP .2/.3 de cada SVI, não o IP virtual do HSRP.
-> ⚠️ **`passive-interface default`** é obrigatório nas MLS: sem ele, MLS1 e MLS2 formam adjacências OSPF em todas as SVIs e a ACL `VOIP-IN` bloqueia os hellos OSPF na VLAN 40.
+> ⚠️ **`passive-interface default`** evita adjacências OSPF em todas as SVIs (na VLAN 40 a ACL `VOIP-IN` bloqueava os hellos). A **Vlan6 fica ativa** de propósito: se cair a ligação de uma MLS ao RT1-Zg, ela continua a ter saída pela outra MLS. Em cada MLS, `show ip ospf neighbor` deve mostrar **2 vizinhos** (RT1-Zg e a outra MLS).
 
 ### Part 10a/b – 📗 GUESTS só Internet · VoIP sem Internet (nas duas MLS)
 ```
@@ -815,7 +853,99 @@ end
 copy running-config startup-config
 ```
 > 📘 5b: as portas dos APs são trunk 5, 50, 60 com native 5, e a do vWLC é trunk 5, 6, 50, 60 com native 6. São as exceções à native 7 (5c).
-> ⚠️ **Sem DHCP Snooping / DAI / Port-Security aqui** para evitar bloqueios em `DHCP-SRV`, `Server 1`, telefones e APs durante o ENSA (igual às configs aprovadas). Se quiserem aplicar no fim depois de tudo validado, ver secção 12.
+
+### 📘 SRWE Part 10b/c/d – port-security, DHCP snooping e DAI
+> **Quando aplicar:** depois de os PCs e os telefones já terem IP por DHCP e de tudo estar testado, **antes** da ENSA Part 10. Seguir os 3 passos por ordem.
+
+**Passo 1 – port-security e DHCP snooping**
+
+**SW1-Zg**
+```
+configure terminal
+interface range FastEthernet0/1 - 20
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+exit
+ip dhcp snooping vlan 10,20,30,40,50,60
+no ip dhcp snooping information option
+interface range GigabitEthernet0/1 - 2
+ ip dhcp snooping trust
+interface FastEthernet0/1
+ ip dhcp snooping trust
+interface range FastEthernet0/2 - 24
+ ip dhcp snooping limit rate 5
+exit
+ip dhcp snooping
+end
+```
+**SW2-Zg**
+```
+configure terminal
+interface range FastEthernet0/1 - 20
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+exit
+ip dhcp snooping vlan 10,20,30,40,50,60
+no ip dhcp snooping information option
+interface range GigabitEthernet0/1 - 2
+ ip dhcp snooping trust
+interface range FastEthernet0/1 - 24
+ ip dhcp snooping limit rate 5
+exit
+ip dhcp snooping
+end
+```
+**Passo 2 – renovar os IPs.** O DAI só deixa passar quem está na tabela do DHCP snooping, e essa tabela começa vazia. Em cada PC: `ipconfig /release` e `ipconfig /renew`. Depois confirmar que os PCs aparecem:
+```
+show ip dhcp snooping binding
+```
+
+**Passo 3 – DAI**
+
+**SW1-Zg** (trocar primeiro os três MACs, ver `LAB_VALUES.md`)
+```
+configure terminal
+arp access-list STATIC-HOSTS
+ permit ip host 172.20.7.40 mac host <MAC_DHCP_SRV>
+ permit ip host 172.20.7.50 mac host <MAC_SRV1_VM>
+ permit ip host 172.20.7.51 mac host <MAC_SRV1_PC>
+exit
+ip arp inspection filter STATIC-HOSTS vlan 10
+interface range GigabitEthernet0/1 - 2
+ ip arp inspection trust
+exit
+ip arp inspection vlan 10,20,30
+end
+copy running-config startup-config
+```
+**SW2-Zg**
+```
+configure terminal
+interface range GigabitEthernet0/1 - 2
+ ip arp inspection trust
+exit
+ip arp inspection vlan 10,20,30
+end
+copy running-config startup-config
+```
+Verificar nos dois:
+```
+show port-security
+show ip dhcp snooping
+show ip arp inspection vlan 10,20,30
+```
+> 📘 10b: portas de acesso das VLANs 10, 20 e 30 = Fa0/1-20 nos dois switches.
+> 📘 10c: só são *trusted* os uplinks para as MLS e a porta do DHCP-SRV (SW1-Zg Fa0/1). Todas as outras ficam com `limit rate 5`. As MLS não têm portas de acesso em uso, por isso não levam estes comandos.
+> ⚠️ 10d: o DHCP-SRV e o Server 1 têm IP fixo e não aparecem na tabela do DHCP snooping. Sem a `STATIC-HOSTS`, o DAI cortava-os.
+> ⚠️ Se o switch reiniciar, a tabela do DHCP snooping perde-se: repetir o passo 2 nos PCs.
+> ⚠️ Se uma porta ficar em `err-disabled` (`show interfaces status err-disabled`), corrigir a causa e fazer `shutdown` + `no shutdown` nessa porta.
+> ⚠️ `no ip dhcp snooping information option`: sem esta linha o switch acrescenta a option 82 e os pedidos de DHCP podem ser recusados.
 
 ---
 
@@ -832,11 +962,12 @@ interface GigabitEthernet0/0
 exit
 logging source-interface GigabitEthernet0/0
 ip route 0.0.0.0 0.0.0.0 172.20.7.33
-ip dhcp excluded-address 172.20.4.1 172.20.4.10
-ip dhcp excluded-address 172.20.5.1 172.20.5.10
+ip dhcp excluded-address 172.20.4.1 172.20.4.3
+ip dhcp excluded-address 172.20.5.1 172.20.5.3
 ip dhcp excluded-address 172.20.0.1 172.20.0.10
 ip dhcp excluded-address 172.20.2.1 172.20.2.10
-ip dhcp excluded-address 172.20.6.1 172.20.6.10
+ip dhcp excluded-address 172.20.6.1 172.20.6.3
+ip dhcp excluded-address 172.20.6.10
 ip dhcp pool ADMINISTRATION
  network 172.20.4.0 255.255.255.0
  default-router 172.20.4.1
@@ -866,7 +997,8 @@ end
 copy running-config startup-config
 ```
 > ⚠️ O DHCP-SRV fica com a rota por defeito para o gateway da VLAN 10, mesmo depois da ENSA 5c. É um router a fazer de **servidor** e não entra no OSPF; sem esta rota deixava de responder às outras redes.
-> ⚠️ Os 10 primeiros IPs de cada rede ficam reservados: .1 a .3 para o HSRP e .10 para as interfaces do WLC. DNS 8.8.8.8: o enunciado não dá nenhum.
+> ⚠️ Só ficam reservados os IPs em uso, para os pools chegarem aos utilizadores do enunciado: .1 a .3 (HSRP) e, em GUESTS, também .10 (WLC). ADMINISTRATION e STAFF ficam com 251 endereços e GUESTS com 250 (pedido: 250). VOIP e WIRELESS (/23) reservam .1 a .10 e ficam com 500 (pedido: 500).
+> ⚠️ DNS 8.8.8.8: o enunciado não dá nenhum.
 
 ### Part 6d – 📗 servidor HTTP/HTTPS
 ```
@@ -876,7 +1008,7 @@ ip http secure-server
 ip http authentication local
 end
 ```
-> ⚠️ **6d vs 10d:** o SSH reencaminhado pelo port forwarding chega com o IP do PC da ISEP ACADEMY. A ACL de SSH (10d) recusa-o. Testem o SSH externo **antes** da Part 10, ou acrescentem só no DHCP-SRV `ip access-list standard SSH-ADMIN-STAFF` → `permit 172.16.201.0 0.0.0.255` (rede da ISEP vista no lab).
+> ⚠️ **6d vs 10d:** o SSH reencaminhado pelo port forwarding chega com o IP do PC da ISEP ACADEMY. A ACL de SSH (10d) recusa-o, e é esse o resultado pedido: SSH só de ADMIN e STAFF. Testem o SSH externo **antes** de aplicar o bloco 2C. O HTTP/HTTPS da 6e continua a funcionar depois.
 
 ### Part 7 – 📗 CUCME de Zagreb (Annex 2)
 *(Só correr `copy http://...` **depois** da Part 3 e Part 6 NAT estarem ativas no RT1-Zg!)*
@@ -894,7 +1026,7 @@ voice service voip
   ipv4 172.20.0.0 255.255.240.0
 exit
 telephony-service
- max-ephones 64
+ max-ephones 58
  max-dn 128
  ip source-address 172.20.7.40 port 2000
  system message CROATIA - ZAGREB
@@ -934,7 +1066,7 @@ copy running-config startup-config
 > ⚠️ **Annex 2 vs lab:**
 > - O template escreve `session-target`. No IOS do lab o comando é **`session target`** (com espaço).
 > - `codec g711ulaw` + `no vad` nos dial-peers evitam falhas de áudio/transcoding (default é g729r8).
-> - No 2911 o `max-ephones 64` dá erro: o máximo aceite é **58** (confirmar com `max-ephones ?`).
+> - O Annex 2 dá `max-ephones 64`, mas o 2911 do lab só aceitou **58**, por isso usa-se 58 (confirmar com `max-ephones ?`).
 > - O telefone 1002 do lab é um **7942**, não um 7912. Confirmem os MACs com `show ephone` se trocarem de telefones.
 > - A `ip address trusted list` é precisa em IOS 15.1(2)T+ para aceitar chamadas vindas dos outros CUCME (se o comando não existir num 2851 antigo, ignorar).
 > ⚠️ "Option 150 = voice-gateway-address" no Annex: em Zagreb o CUCME é o DHCP-SRV (ENSA 7a), por isso a option 150 e o `ip source-address` são 172.20.7.40, e não o gateway da VLAN 40.
@@ -1080,8 +1212,54 @@ config logging syslog level informational
 save config
 ```
 > 📗 10c: no WLC, a restrição de SNMP faz-se na própria community (`ipaddr` = só o Server 1).
-> 📗 10d: o acesso de gestão do WLC é pela GUI (SRWE 12c). Se o professor pedir a restrição de SSH também no WLC, faz-se com uma CPU ACL (*Security → Access Control Lists → CPU ACL*).
+> 📗 10d: a ACL de SSH do WLC está no bloco seguinte e aplica-se só no fim.
 > ⚠️ Também podem confirmar/configurar NTP, SNMP e Syslog pela GUI (*Controller → NTP*, *Management → SNMP → Communities*, *Management → Logs → Config*).
+
+**Part 10d no vWLC – SSH só de ADMIN e STAFF (APLICAR SÓ NO FIM, junto com o bloco 2C)**
+```
+config acl create MGMT-ACL
+config acl rule add MGMT-ACL 1
+config acl rule source address MGMT-ACL 1 172.20.4.0 255.255.255.0
+config acl rule destination address MGMT-ACL 1 172.20.7.10 255.255.255.255
+config acl rule protocol MGMT-ACL 1 6
+config acl rule destination port range MGMT-ACL 1 22 22
+config acl rule direction MGMT-ACL 1 in
+config acl rule action MGMT-ACL 1 permit
+config acl rule add MGMT-ACL 2
+config acl rule source address MGMT-ACL 2 172.20.5.0 255.255.255.0
+config acl rule destination address MGMT-ACL 2 172.20.7.10 255.255.255.255
+config acl rule protocol MGMT-ACL 2 6
+config acl rule destination port range MGMT-ACL 2 22 22
+config acl rule direction MGMT-ACL 2 in
+config acl rule action MGMT-ACL 2 permit
+config acl rule add MGMT-ACL 3
+config acl rule source address MGMT-ACL 3 172.20.10.128 255.255.255.128
+config acl rule destination address MGMT-ACL 3 172.20.7.10 255.255.255.255
+config acl rule protocol MGMT-ACL 3 6
+config acl rule destination port range MGMT-ACL 3 22 22
+config acl rule direction MGMT-ACL 3 in
+config acl rule action MGMT-ACL 3 permit
+config acl rule add MGMT-ACL 4
+config acl rule source address MGMT-ACL 4 172.20.12.0 255.255.255.128
+config acl rule destination address MGMT-ACL 4 172.20.7.10 255.255.255.255
+config acl rule protocol MGMT-ACL 4 6
+config acl rule destination port range MGMT-ACL 4 22 22
+config acl rule direction MGMT-ACL 4 in
+config acl rule action MGMT-ACL 4 permit
+config acl rule add MGMT-ACL 5
+config acl rule destination address MGMT-ACL 5 172.20.7.10 255.255.255.255
+config acl rule protocol MGMT-ACL 5 6
+config acl rule destination port range MGMT-ACL 5 22 22
+config acl rule direction MGMT-ACL 5 in
+config acl rule action MGMT-ACL 5 deny
+config acl rule add MGMT-ACL 6
+config acl rule action MGMT-ACL 6 permit
+config acl apply MGMT-ACL
+config acl cpu MGMT-ACL both
+show acl detailed MGMT-ACL
+show acl cpu
+```
+> ⚠️ A regra 6 (permit tudo) tem de existir **antes** do `config acl cpu`; sem ela os APs perdem a ligação ao WLC. Ver com `show acl detailed MGMT-ACL` e só depois `save config`. Se algo falhar: `config acl cpu none`.
 
 ---
 
@@ -1110,7 +1288,7 @@ capwap ap controller ip address 172.20.7.10
 O PC tem de estar em ADMINISTRATION ou STAFF (ACL 10d).
 ```bash
 sudo apt update && sudo apt install -y ansible python3-paramiko
-ansible-galaxy collection install cisco.ios
+ansible-galaxy collection install cisco.ios community.network:5.1.0
 mkdir -p ~/ensa-backup ~/.ssh && cd ~/ensa-backup
 ```
 Criar `~/.ssh/config` (obrigatório para o OpenSSH do Ubuntu/WSL falar com IOS Cisco mais antigos):
@@ -1145,6 +1323,16 @@ ansible_password=classclass
 ansible_become=yes
 ansible_become_method=enable
 ansible_become_password=classclass
+
+[wlc]
+WLC1-Zg ansible_host=172.20.7.10
+
+[wlc:vars]
+ansible_connection=ansible.netcommon.network_cli
+ansible_network_cli_ssh_type=paramiko
+ansible_network_os=community.network.aireos
+ansible_user=cisco
+ansible_password=Cisco12345
 ```
 `backup.yml`
 ```yaml
@@ -1158,10 +1346,26 @@ ansible_become_password=classclass
         backup_options:
           dir_path: ./backups
           filename: "{{ inventory_hostname }}.cfg"
+
+- name: Backup do WLC
+  hosts: wlc
+  gather_facts: no
+  tasks:
+    - name: Guardar configuracao do WLC
+      community.network.aireos_config:
+        backup: yes
+        backup_options:
+          dir_path: ./backups
+          filename: "{{ inventory_hostname }}.cfg"
 ```
 ```bash
+export ANSIBLE_HOST_KEY_CHECKING=False
 ansible-playbook -i inventory.ini backup.yml
+ls -l backups
 ```
+Têm de aparecer **11 ficheiros**: 10 equipamentos IOS e o WLC1-Zg.
+> ⚠️ O WLC não é IOS, por isso usa o módulo `aireos_config`, da coleção `community.network`. Essa coleção já não é mantida: ao correr aparece um aviso *deprecated*, que é normal.
+> ⚠️ Se o módulo falhar no vWLC, tirar a configuração à mão: na CLI do WLC, `config paging disable` e `show run-config commands`, e guardar o texto em `backups/WLC1-Zg.cfg`.
 
 ---
 
@@ -1171,7 +1375,10 @@ ansible-playbook -i inventory.ini backup.yml
 |---|---|---|
 | EtherChannel | `show etherchannel summary` | Po1 (SU), protocolo `-` |
 | STP / HSRP | `show spanning-tree root` · `show standby brief` | MLS1: 5/6/10/20/30 · MLS2: 40/50/60 |
-| DHCP | PCA/PCB `ipconfig /all` | IPv4 + IPv6 da rede certa |
+| DHCP | PCA/PCB `ipconfig /all` | IPv4 da rede certa |
+| Port-security | `show port-security` (SW1-Zg, SW2-Zg) | Fa0/1-20, máximo 5, *Shutdown*, 0 violações |
+| DHCP snooping | `show ip dhcp snooping binding` | PCA e PCB na tabela |
+| DAI | `show ip arp inspection vlan 10,20,30` · PCA → 172.20.7.50 | *Active* · OK |
 | Túneis | `show crypto isakmp sa` · `ping 10.0.0.2` · `ping 10.0.0.6` | QM_IDLE · OK |
 | OSPF | `show ip ospf neighbor` (RT1-Zg) | MLS1, MLS2, Tunnel0, Tunnel1 em FULL |
 | Internet | PCA `ping 8.8.8.8` | OK |
@@ -1183,8 +1390,7 @@ ansible-playbook -i inventory.ini backup.yml
 
 ---
 
-## 12. (Opcional – **não pedido pelo ENSA**) Extras do SRWE
+## 12. O que ficou de fora do SRWE (só se o professor pedir)
 Só aplicar **se o professor pedir explicitamente** e depois de todos os testes do ENSA (Parts 3–11) estarem 100% a funcionar:
 - **`exec-timeout 0 30`** nas linhas `vty` (SRWE 3h).
 - **IPv6 / OSPFv3:** ativar `sdm prefer dual-ipv4-and-ipv6` + `reload`, `ipv6 unicast-routing`, endereços `2001:A:0:X::/64` da tabela da secção 1, e `ipv6 router ospf 100`.
-- **Segurança L2 (SRWE Part 10):** `port-security maximum 5` nas portas de acesso VLAN 10/20/30; `ip dhcp snooping` (`trust` nos trunks `Gi0/1-2`, `SW1-Zg Fa0/1` e `SW2-Zg Fa0/23`, `no ip dhcp snooping information option`); e `ip arp inspection` com `arp access-list STATIC-HOSTS` para `172.20.7.40`, `.50` e `.51`.

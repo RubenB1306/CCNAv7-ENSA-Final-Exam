@@ -20,7 +20,7 @@ Configuração oficial pronta para equipamento físico (base **SRWE** + **ENSA**
 ## Cuidados críticos no rack
 
 1. **Ordem da ACL de SSH (`2C`):** aplicar `SSH-ADMIN-STAFF` **só no fim**, depois de testar a Part 6e (HTTP/HTTPS/SSH externo ao `DHCP-SRV`).
-2. **Sem bloqueadores do SRWE:** DHCP Snooping, DAI, Port-Security e IPv6/SDM foram retirados do fluxo principal para não empatarem nem bloquearem o ENSA (ficam apenas como nota opcional no fim de `Zagreb_final.md`).
+2. **Segurança do SRWE (Part 10b/c/d):** port-security, DHCP snooping e DAI aplicam-se **depois de tudo testado e antes da ENSA Part 10**, pela ordem dos 3 passos de cada guia. O IPv6 não é configurado e o `exec-timeout` fica a 15 minutos.
 3. **vWLC (OVA):** colocar a **NIC 2 (Port 1 / Management)** em **Bridged Adapter** (placa física ligada à `SW2-Zg Fa0/23`, **Promiscuous Mode = Allow All**).
 4. **Firmware dos telefones:** correr `copy http://172.16.208.100/...` só depois da Part 3 (Internet) + Part 6 (NAT) estarem a funcionar.
 5. **Confirmar porta do `DHCP-SRV`:** verificar se o cabo para `SW1-Zg Fa0/1` está em `Gig0/0` ou `Gig0/1`.

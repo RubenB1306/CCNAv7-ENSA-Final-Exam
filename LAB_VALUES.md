@@ -13,12 +13,13 @@ Usar exclusivamente com:
 
 ## 1. Ordem no dia (resumo)
 
-1. **Part 1 + Part 2 (base SRWE IPv4)** em cada cidade: `2A` + `2B` (ainda **SEM** `2C` / ACL de SSH!) → switches/MLS/routers → `DHCP-SRV` → `vWLC` (OVA) + APs. *(Sem DAI, DHCP Snooping, Port-Security nem IPv6/SDM para não criar bloqueios no ENSA.)*
+1. **Part 1 (limpar, secção `1B`) + Part 2 (base SRWE IPv4)** em cada cidade: `2A` + `2B` (ainda **SEM** `2C` / ACL de SSH!) → switches/MLS/routers → `DHCP-SRV` → `vWLC` (OVA) + APs. *(Port-security, DHCP snooping e DAI só no passo 5. O IPv6 não é configurado.)*
 2. **Part 3:** ligar interface Internet em DHCP nos 3 routers (`RT1-Zg` Gig0/2, `RT1-Pl` Gig0/0, `RT1-St` Gig0/0) → **preencher `<PUB_*>` e `<GW_ISP_*>` abaixo** → avançar para Part 4.
 3. **Part 4 (Túneis) → Part 5 (OSPF) → Part 6 (NAT + Port forwarding)**. Testar **Part 6e** (HTTP, HTTPS e SSH externo ao `DHCP-SRV` a partir da ISEP) **ANTES** da Part 10!
 4. **Part 7 (CUCME/VoIP) → Part 8 (NTP) → Part 9 (SNMP/Syslog/LibreNMS) → vWLC/APs das 3 cidades**.
-5. **Part 10 (ACLs)** por último: `GUEST-IN` + `VOIP-IN` nas MLS/RT1-Pl/RT1-St e **`2C` (`SSH-ADMIN-STAFF`)** em todos os equipamentos IOS.
-6. **Part 11 (Ansible)** num PC em ADMIN ou STAFF → `copy running-config startup-config` em tudo.
+5. **Segurança do SRWE (Part 10b/c/d)** nos switches SW1-Zg, SW2-Zg, SW1-Pl e SW1-St: port-security + DHCP snooping → renovar o IP dos PCs → DAI. Voltar a testar.
+6. **Part 10 (ACLs)** por último: `GUEST-IN` + `VOIP-IN` nas MLS/RT1-Pl/RT1-St e **`2C` (`SSH-ADMIN-STAFF`)** em todos os equipamentos IOS, mais a `MGMT-ACL` no vWLC.
+7. **Part 11 (Ansible, com o WLC)** num PC em ADMIN ou STAFF → `copy running-config startup-config` em tudo.
 
 ---
 
@@ -30,6 +31,9 @@ Usar exclusivamente com:
 | `<GW_ISP_ZG>` | RT1-Zg: `show dhcp lease` → *Default Gateway* | `172.16.201.254` | |
 | `<MAC_TEL_1001>` | DHCP-SRV: `show ephone` (7912 na SW1-Zg Fa0/10) | `0015.638A.CBDD` | |
 | `<MAC_TEL_1002>` | DHCP-SRV: `show ephone` (7942 na SW2-Zg Fa0/20) | `0023.5EB8.6AB6` | |
+| `<MAC_DHCP_SRV>` | DHCP-SRV: `show interfaces GigabitEthernet0/0` → *address is* | | |
+| `<MAC_SRV1_VM>` | VM LibreNMS: `ip link` (formato Cisco `xxxx.xxxx.xxxx`) | | |
+| `<MAC_SRV1_PC>` | PC Server 1: `ipconfig /all` → *Physical Address* da placa Ethernet | | |
 | `<NOME_ATUAL_AP_ZG>` | vWLC: `show ap summary` | | |
 | `<NOME_ATUAL_AP_PL>` | vWLC: `show ap summary` (associa após túnel + OSPF) | | |
 | `<NOME_ATUAL_AP_ST>` | vWLC: `show ap summary` (associa após túnel + OSPF) | | |

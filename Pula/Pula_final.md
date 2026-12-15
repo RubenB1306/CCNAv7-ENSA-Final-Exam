@@ -53,6 +53,35 @@ Link-local (SRWE 6d): RT1-Pl **FE80::20** em todas as interfaces · SW1-Pl **FE8
 
 ---
 
+## 1B. 📗 ENSA Part 1 – limpar os equipamentos (igual à SRWE Part 2)
+
+> ⚠️ **Isto apaga a configuração toda.** Antes, guardem o que lá estiver (`show running-config`) e confirmem que ninguém precisa. Se o `reload` perguntar se quer gravar (*Save?*), responder **no**. Escrever um comando de cada vez, porque pedem confirmação.
+
+**Routers** (RT1-Pl)
+```
+enable
+erase startup-config
+reload
+```
+
+**Switches** (SW1-Pl)
+```
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+```
+Depois de o switch arrancar, ver o template SDM:
+```
+enable
+show sdm prefer
+```
+À pergunta *initial configuration dialog*, responder **no**.
+
+**AP1-Pl:** ligar com o botão **MODE** carregado 30 segundos (secção 5).
+
+---
+
 ## 2. Bloco comum – RT1-Pl e SW1-Pl (SRWE Part 3 + ENSA Parts 8, 9, 10c)
 
 Trocar `<NOME>` por `RT1-Pl` ou `SW1-Pl`. O NTP é o RT1-Zg pelos túneis (`10.0.0.1` principal, `10.0.0.5` reserva via Split).
@@ -362,12 +391,17 @@ interface Loopback0
  ip nat inside
 interface Loopback2
  ip nat inside
+interface Tunnel0
+ ip nat inside
+interface Tunnel1
+ ip nat inside
 interface GigabitEthernet0/0
  ip nat outside
 exit
 ip nat inside source list NAT-INSIDE interface GigabitEthernet0/0 overload
 end
 ```
+> 📗 6a: o `ip nat inside` nos túneis deixa este router traduzir também as redes das outras cidades ("translated in any of the routers RT1").
 > ⚠️ 6b "dynamic NAT" com um só IP público → NAT dinâmico com `overload` (PAT).
 
 ### Part 7 – 📗 CUCME de Pula (Annex 2)
@@ -389,7 +423,7 @@ voice service voip
   ipv4 172.20.0.0 255.255.240.0
 exit
 telephony-service
- max-ephones 64
+ max-ephones 58
  max-dn 128
  ip source-address 172.20.11.65 port 2000
  system message CROATIA - PULA
@@ -423,7 +457,7 @@ show ephone registered
 > ⚠️ **Annex 2 vs lab:**
 > - No IOS do lab o comando é **`session target`** (com espaço), não `session-target`.
 > - `codec g711ulaw` + `no vad` evitam problemas de áudio/transcoding (default é g729r8).
-> - Se o `max-ephones 64` der erro, usem o máximo que `max-ephones ?` mostrar (ex.: 58 ou 48).
+> - O Annex 2 dá `max-ephones 64`, mas o 2911 do lab só aceitou **58**, por isso usa-se 58 nas três cidades. Confirmem com `max-ephones ?` neste router: se o máximo for menor, usem esse.
 > - A `ip address trusted list` é precisa em IOS 15.1(2)T+ para aceitar chamadas dos outros CUCME (se não existir num 2851 mais antigo, ignorar).
 > - `lease 7` e DNS 8.8.8.8: o Annex 2 deixa estes valores em aberto.
 
@@ -536,7 +570,56 @@ copy running-config startup-config
 show interfaces trunk
 ```
 > 📘 5b + ENSA Part 3 Step 3: o trunk para o router (`Fa0/2`) leva as VLANs **5, 6, 30, 40, 50, 60** com native 7; as portas dos APs (`Fa0/21-22`) são trunk 5, 50, 60 com native 5; o telefone 2001 fica na `Fa0/16` em `access vlan 40`.
-> ⚠️ **Sem DHCP Snooping / DAI / Port-Security / IPv6 aqui** para evitar bloqueios durante o ENSA (opcional só no fim se sobrar tempo).
+
+### 📘 SRWE Part 10b/c/d – port-security, DHCP snooping e DAI
+> **Quando aplicar:** depois de os PCs e os telefones já terem IP por DHCP e de tudo estar testado, **antes** da ENSA Part 10. Seguir os 3 passos por ordem.
+
+**Passo 1 – port-security e DHCP snooping**
+```
+configure terminal
+interface range FastEthernet0/1 , FastEthernet0/3 - 15
+ switchport port-security
+ switchport port-security maximum 5
+ switchport port-security violation shutdown
+ switchport port-security aging time 5
+ switchport port-security aging type inactivity
+exit
+ip dhcp snooping vlan 30,40,50,60
+no ip dhcp snooping information option
+interface FastEthernet0/2
+ ip dhcp snooping trust
+interface range FastEthernet0/1 , FastEthernet0/3 - 24 , GigabitEthernet0/1 - 2
+ ip dhcp snooping limit rate 5
+exit
+ip dhcp snooping
+end
+```
+**Passo 2 – renovar os IPs.** O DAI só deixa passar quem está na tabela do DHCP snooping, e essa tabela começa vazia. Em cada PC: `ipconfig /release` e `ipconfig /renew`. Depois confirmar que os PCs aparecem:
+```
+show ip dhcp snooping binding
+```
+
+**Passo 3 – DAI**
+```
+configure terminal
+interface FastEthernet0/2
+ ip arp inspection trust
+exit
+ip arp inspection vlan 30
+end
+copy running-config startup-config
+```
+Verificar:
+```
+show port-security
+show ip dhcp snooping
+show ip arp inspection vlan 30
+```
+> 📘 10b/10d: nesta cidade só há portas de acesso na VLAN 30 (Fa0/1 e Fa0/3-15). O telefone está na VLAN 40, que o enunciado não inclui no port-security nem no DAI.
+> 📘 10c: só é *trusted* a porta do router (Fa0/2), que é o servidor DHCP. Todas as outras ficam com `limit rate 5`.
+> ⚠️ Se o switch reiniciar, a tabela do DHCP snooping perde-se: repetir o passo 2 nos PCs.
+> ⚠️ Se uma porta ficar em `err-disabled` (`show interfaces status err-disabled`), corrigir a causa e fazer `shutdown` + `no shutdown` nessa porta.
+> ⚠️ `no ip dhcp snooping information option`: sem esta linha o switch acrescenta a option 82 e os pedidos de DHCP podem ser recusados.
 
 ---
 
@@ -559,7 +642,10 @@ O resto é feito no WLC1-Zg (Zagreb_final, secção 7, 12h-12l):
 |---|---|---|
 | Túneis | `show crypto isakmp sa` · `ping 10.0.0.1` · `ping 10.0.0.10` | QM_IDLE · OK |
 | OSPF | `show ip ospf neighbor` | Zagreb e Split em FULL |
-| DHCP | PCC `ipconfig /all` | 172.20.10.128 (STAFF) + IPv6 2001:B:0:3:: |
+| DHCP | PCC `ipconfig /all` | 172.20.10.128 (STAFF) |
+| Port-security | `show port-security` (SW1-Pl) | Fa0/1 e Fa0/3-15, máximo 5, *Shutdown*, 0 violações |
+| DHCP snooping | `show ip dhcp snooping binding` | PCC na tabela |
+| DAI | `show ip arp inspection vlan 30` · PCC → gateway | *Active* · OK |
 | Conectividade | PCC → PCA / PCD | OK |
 | Internet | PCC `ping 8.8.8.8` | OK |
 | Wireless | portátil em WIRELESS-Pl / GUESTS-Pl | IP de 172.20.9.0 / 172.20.11.0 |

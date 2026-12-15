@@ -11,18 +11,18 @@ Os valores vêm todos dos enunciados. Os IPs de cada host foram escolhidos dentr
 
 ---
 
-## 0. Valores do dia (anotar e substituir)
+## 0. Valores do dia (anotar em `LAB_VALUES.md` e substituir antes de colar)
 
-| Placeholder | Onde ver | Último valor visto no lab |
+| Placeholder | Onde ver | Último valor visto no lab (14/12) |
 |---|---|---|
 | `<PUB_ZG>` | RT1-Zg `show ip interface brief` (Gig0/2) | 172.16.201.81 |
-| `<PUB_PL>` | RT1-Pl `show ip interface brief` | 172.16.201.87 |
-| `<PUB_ST>` | RT1-St `show ip interface brief` | 172.16.201.85 |
+| `<PUB_PL>` | RT1-Pl (2851) `show ip interface brief` (Gig0/0) | 172.16.201.91 |
+| `<PUB_ST>` | RT1-St (2921) `show ip interface brief` (Gig0/0) | 172.16.201.90 |
 | `<GW_ISP_ZG>` | RT1-Zg `show dhcp lease` | 172.16.201.254 |
-| `<NTP_EXTERNO>` | professor | `pt.pool.ntp.org` (só se não houver outro) |
-| `<MAC_DHCP_SRV>` / `<MAC_SRV1_VM>` / `<MAC_SRV1_PC>` | SW1-Zg `show mac address-table interface fa0/1` / `fa0/2` | – |
 
-> Os IPs públicos vêm por DHCP da ISEP. Se um router reiniciar, o IP pode mudar e é preciso atualizar os túneis nos outros dois routers.
+> Os IPs públicos vêm por DHCP da ISEP (lease 4 h). Confirmem sempre `show ip interface brief` e `show dhcp lease` nos 3 routers antes da Part 4. Se um router reiniciar e mudar de IP, atualizar `tunnel destination`, `set peer`, `crypto isakmp key` e crypto ACL nos outros dois routers.
+>
+> **Foco ENSA:** IPv6 (SDM/DHCPv6) e segurança L2 avançada do SRWE (DAI, DHCP Snooping, Port-Security) **não são avaliados no ENSA** e costumam causar bloqueios no rack — foram retirados do fluxo principal (ficam opcionais na secção 12, só se sobrar tempo).
 
 ---
 
@@ -58,18 +58,21 @@ VLSM da maior para a menor rede. O /61 só tem 8 redes /64, uma por cada LAN. As
 
 Link-local (SRWE Part 6d): RT1-Zg FE80::1 · MLS1 FE80::2 · MLS2 FE80::3 · DHCP-SRV FE80::4 · SW1-Zg FE80::11 · SW2-Zg FE80::12.
 
-> ⚠️ **Nomes das interfaces no lab:**
+> ⚠️ **Nomes das interfaces e hardware no lab:**
 > - As MLS do lab são **C3750E**: a `Gig0/X` do enunciado é a **`Gi1/0/X`** e é preciso `switchport trunk encapsulation dot1q`.
-> - O RT1-Zg é um 2911, com Gig0/0, Gig0/1 e Gig0/2 como no desenho.
+> - O RT1-Zg é um **2911** (Gig0/0, Gig0/1 e Gig0/2 como no desenho). Se for um 4221/4451, usar `Gig0/0/0`, `Gig0/0/1`, `Gig0/0/2`.
+> - O **DHCP-SRV** é um router físico (confirmar se o cabo para `SW1-Zg Fa0/1` entra em **`Gig0/0`** ou **`Gig0/1`**).
+> - O **WLC1-Zg** corre numa **VM OVA (vWLC)** ligada à `SW2-Zg Fa0/23` (ver secção 7).
 
 ---
 
-## 2. Bloco comum – todos os equipamentos IOS (SRWE Part 3 + ENSA Parts 8, 9, 10c/d)
+## 2. Bloco comum – todos os equipamentos IOS (SRWE Part 3 + ENSA Parts 8, 9, 10c)
 
-Em **RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg e DHCP-SRV**. Troca `<NOME>` e `<NTP>`:
-- RT1-Zg: sem `ntp server` aqui (usa o servidor externo, Part 8);
-- todos os outros de Zagreb: `ntp server 172.20.7.97` (RT1-Zg).
+Aplicar em **RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg e DHCP-SRV**. Trocar `<NOME>`:
+- **RT1-Zg:** **não** colar as linhas `ntp server 172.20.7.97` / `.101` (usa NTP externo na Part 8);
+- **todos os outros de Zagreb:** manter `ntp server 172.20.7.97` e `ntp server 172.20.7.101` (redundância entre os dois uplinks do RT1-Zg).
 
+### 2A. Base inicial (colar primeiro — SEM a ACL de SSH ainda!)
 ```
 enable
 configure terminal
@@ -79,6 +82,8 @@ hostname <NOME>
 ip domain-name isepacademy.ccna.itn.com
 security passwords min-length 10
 service password-encryption
+service timestamps log datetime msec localtime
+service timestamps debug datetime msec localtime
 enable secret classclass
 username cisco privilege 15 secret classclass
 banner motd # AVISO: acesso restrito a pessoal autorizado. Toda a atividade e registada. #
@@ -87,14 +92,9 @@ line console 0
  login
  logging synchronous
 exit
-crypto key generate rsa general-keys modulus 1024
-ip ssh version 2
 login block-for 300 attempts 3 within 120
-line vty 0 15
- login local
- transport input ssh
- exec-timeout 0 30
-exit
+no ip http server
+no ip http secure-server
 ! ---------- 📘 SRWE Part 3k – tabela de hosts ----------
 ip host RT1-Zg 172.20.7.97
 ip host MLS1-Zg 172.20.7.2
@@ -111,51 +111,97 @@ ip host SW1-St 172.20.13.234
 ! ---------- 📗 ENSA Annex 2 – fuso horário ----------
 clock timezone WET 0 0
 clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
-! ---------- 📗 ENSA Part 8 – NTP ----------
-ntp server <NTP>
+! ---------- 📗 ENSA Part 8 – NTP (omitir no RT1-Zg) ----------
+ntp server 172.20.7.97
+ntp server 172.20.7.101
 ! ---------- 📗 ENSA Part 9a + 10c – SNMPv2c RO "cisco", só a partir do Server 1 ----------
 ip access-list standard SNMP-SRV1
  permit host 172.20.7.50
+ deny any log
 exit
 snmp-server community cisco RO SNMP-SRV1
+snmp-server location Zagreb
 ! ---------- 📗 ENSA Part 9b – Syslog ----------
 logging host 172.20.7.50
 logging trap informational
-! ---------- 📗 ENSA Part 10d – SSH só a partir de ADMIN e STAFF ----------
+end
+```
+
+### 2B. Chave RSA e SSH (colar separadamente — se pedir confirmação para substituir chave, responder `yes`)
+```
+configure terminal
+crypto key generate rsa general-keys modulus 1024
+```
+Depois de a chave ser gerada:
+- **Nos ROUTERS (`RT1-Zg` e `DHCP-SRV` — só têm `vty 0 4`):**
+```
+ip ssh version 2
+line vty 0 4
+ login local
+ transport input ssh
+ exec-timeout 15 0
+exit
+end
+copy running-config startup-config
+```
+- **Nos SWITCHES / MLS (`MLS1-Zg`, `MLS2-Zg`, `SW1-Zg`, `SW2-Zg` — têm `vty 0 15`):**
+```
+ip ssh version 2
+line vty 0 15
+ login local
+ transport input ssh
+ exec-timeout 15 0
+exit
+end
+copy running-config startup-config
+```
+
+### 2C. 📗 ENSA Part 10d – ACL de SSH (**APLICAR SÓ NO FIM**, depois de testar a Part 6e!)
+> ⚠️ **PORQUÊ SÓ NO FIM?** O port forwarding de SSH da Part 6d/6e chega ao `DHCP-SRV` com o IP do PC da ISEP ACADEMY e seria recusado por esta ACL. Testem primeiro a Part 6e e depois apliquem este bloco em **todos os 6 equipamentos IOS de Zagreb**.
+
+```
+configure terminal
 ip access-list standard SSH-ADMIN-STAFF
  permit 172.20.4.0 0.0.0.255
  permit 172.20.5.0 0.0.0.255
  permit 172.20.10.128 0.0.0.127
  permit 172.20.12.0 0.0.0.127
+ deny any log
 exit
+! Nos ROUTERS (RT1-Zg, DHCP-SRV):
+line vty 0 4
+ access-class SSH-ADMIN-STAFF in
+exit
+! Nos SWITCHES / MLS (MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg):
 line vty 0 15
  access-class SSH-ADMIN-STAFF in
 exit
 end
 copy running-config startup-config
 ```
-> 📘 `exec-timeout 0 30` = 30 segundos (SRWE 3h). Fecha qualquer sessão SSH parada mais de 30 s, por isso configurem pela **consola**.
-> ⚠️ **ENSA 10d** diz "ADMIN and STAFF networks" sem dizer de que cidade. ADMINISTRATION só existe em Zagreb; STAFF existe nas três, por isso entram as três.
+> 📘 `exec-timeout 15 0` mantém o SSH utilizável durante a apresentação (se o professor pedir o `exec-timeout 0 30` do SRWE 3h, alterar apenas no fim).
+> ⚠️ **ENSA 10d** diz "ADMIN and STAFF networks": ADMINISTRATION só existe em Zagreb; STAFF existe nas três cidades, por isso entram as quatro redes.
 > ⚠️ **Annex 2:** o fuso é WET (Portugal), apesar de a empresa ser croata. Usa-se o que o enunciado dá.
 
 ---
 
 ## 3. RT1-Zg
 
-### Part 2 – 📘 base SRWE
+### Part 2 – 📘 base SRWE (IPv4)
 ```
 configure terminal
-ipv6 unicast-routing
 interface GigabitEthernet0/0
  description To MLS1-Zg
  ip address 172.20.7.97 255.255.255.252
- ipv6 address FE80::1 link-local
+ ip ospf network point-to-point
  no shutdown
 interface GigabitEthernet0/1
  description To MLS2-Zg
  ip address 172.20.7.101 255.255.255.252
- ipv6 address FE80::1 link-local
+ ip ospf network point-to-point
  no shutdown
+exit
+logging source-interface GigabitEthernet0/0
 end
 ```
 > 📘 No SRWE o RT1-Zg tinha também a **Gig0/2.102** (10.0.0.1/30, Connection to RT1-Pl), a **Gig0/2.103** (10.0.0.5/30, Connection to RT1-St) e as rotas estáticas da Part 11.
@@ -165,8 +211,6 @@ end
 ### Part 3 – 📗 Internet por DHCP
 ```
 configure terminal
-no interface GigabitEthernet0/2.102
-no interface GigabitEthernet0/2.103
 interface GigabitEthernet0/2
  description Internet Connection
  ip address dhcp
@@ -175,7 +219,8 @@ end
 show ip interface brief
 show dhcp lease
 ```
-Anotar `<PUB_ZG>` e `<GW_ISP_ZG>` e enviar a Pula e Split.
+*(Se tiverem sido carregadas subinterfaces antigas do SRWE, apagar com `no interface GigabitEthernet0/2.102` e `no interface GigabitEthernet0/2.103`.)*
+Anotar `<PUB_ZG>` e `<GW_ISP_ZG>` em `LAB_VALUES.md` e enviar a Pula e Split.
 
 ### Part 4 – 📗 túneis GRE sobre IPsec (Annex 1)
 ```
@@ -189,6 +234,7 @@ exit
 crypto isakmp key z4gr3bPvl4 address <PUB_PL>
 crypto isakmp key z4gr3b$pl1t address <PUB_ST>
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+ mode tunnel
 exit
 ip access-list extended VPN-ZG-PL
  permit gre host <PUB_ZG> host <PUB_PL>
@@ -211,14 +257,20 @@ exit
 interface Tunnel0
  description Zagreb-Pula
  ip address 10.0.0.1 255.255.255.252
- ipv6 address FE80::1 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf mtu-ignore
  tunnel source GigabitEthernet0/2
  tunnel destination <PUB_PL>
 exit
 interface Tunnel1
  description Zagreb-Split
  ip address 10.0.0.5 255.255.255.252
- ipv6 address FE80::1 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ ip ospf network point-to-point
+ ip ospf mtu-ignore
  tunnel source GigabitEthernet0/2
  tunnel destination <PUB_ST>
 exit
@@ -229,56 +281,22 @@ show crypto isakmp sa
 show crypto ipsec sa
 ```
 > ⚠️ **Annex 1:** o template usa `esp-3des`, mas a Part 4 pede **ESP + AES 128 + SHA**, por isso fica `esp-aes 128 esp-sha-hmac`.
+> ⚠️ **`ip mtu 1400` + `ip tcp adjust-mss 1360` + `ip ospf mtu-ignore`:** obrigatórios nos túneis entre modelos Cisco diferentes (2911/2851/2921) para o OSPF não ficar preso em `EXSTART` e para HTTP/SSH/LibreNMS não fragmentarem.
 > 📗 IP dos túneis: Zagreb fica com o 1.º IP útil de cada /30 (10.0.0.1, 10.0.0.5). Pula e Split ficam com o 2.º.
 
 ### Part 5 – 📗 OSPF 100 e rota por defeito
 ```
 configure terminal
-! 5c – tirar as estáticas do SRWE (se existirem; ver o que há com: do show running-config | include route)
-no ip route 172.20.8.0 255.255.252.0 10.0.0.2
-no ip route 172.20.8.0 255.255.252.0 10.0.0.6 10
-no ip route 172.20.12.0 255.255.254.0 10.0.0.6
-no ip route 172.20.12.0 255.255.254.0 10.0.0.2 10
-no ip route 172.20.7.64 255.255.255.224 172.20.7.98
-no ip route 172.20.7.0 255.255.255.224 172.20.7.98
-no ip route 172.20.7.32 255.255.255.224 172.20.7.98
-no ip route 172.20.4.0 255.255.255.0 172.20.7.98
-no ip route 172.20.5.0 255.255.255.0 172.20.7.98
-no ip route 172.20.0.0 255.255.254.0 172.20.7.98 10
-no ip route 172.20.2.0 255.255.254.0 172.20.7.98 10
-no ip route 172.20.6.0 255.255.255.0 172.20.7.98 10
-no ip route 172.20.0.0 255.255.254.0 172.20.7.102
-no ip route 172.20.2.0 255.255.254.0 172.20.7.102
-no ip route 172.20.6.0 255.255.255.0 172.20.7.102
-no ip route 172.20.7.64 255.255.255.224 172.20.7.102 10
-no ip route 172.20.7.0 255.255.255.224 172.20.7.102 10
-no ip route 172.20.7.32 255.255.255.224 172.20.7.102 10
-no ip route 172.20.4.0 255.255.255.0 172.20.7.102 10
-no ip route 172.20.5.0 255.255.255.0 172.20.7.102 10
-no ipv6 route 2001:B::/61 GigabitEthernet0/2.102 FE80::20
-no ipv6 route 2001:B::/61 GigabitEthernet0/2.103 FE80::30 10
-no ipv6 route 2001:C::/61 GigabitEthernet0/2.103 FE80::30
-no ipv6 route 2001:C::/61 GigabitEthernet0/2.102 FE80::20 10
-no ipv6 route 2001:A:0:7::/64 GigabitEthernet0/0 FE80::2
-no ipv6 route 2001:A:0:5::/64 GigabitEthernet0/0 FE80::2
-no ipv6 route 2001:A:0:6::/64 GigabitEthernet0/0 FE80::2
-no ipv6 route 2001:A:0:2::/64 GigabitEthernet0/0 FE80::2
-no ipv6 route 2001:A:0:3::/64 GigabitEthernet0/0 FE80::2
-no ipv6 route 2001:A:0:0::/64 GigabitEthernet0/0 FE80::2 10
-no ipv6 route 2001:A:0:1::/64 GigabitEthernet0/0 FE80::2 10
-no ipv6 route 2001:A:0:4::/64 GigabitEthernet0/0 FE80::2 10
-no ipv6 route 2001:A:0:0::/64 GigabitEthernet0/1 FE80::3
-no ipv6 route 2001:A:0:1::/64 GigabitEthernet0/1 FE80::3
-no ipv6 route 2001:A:0:4::/64 GigabitEthernet0/1 FE80::3
-no ipv6 route 2001:A:0:7::/64 GigabitEthernet0/1 FE80::3 10
-no ipv6 route 2001:A:0:5::/64 GigabitEthernet0/1 FE80::3 10
-no ipv6 route 2001:A:0:6::/64 GigabitEthernet0/1 FE80::3 10
-no ipv6 route 2001:A:0:2::/64 GigabitEthernet0/1 FE80::3 10
-no ipv6 route 2001:A:0:3::/64 GigabitEthernet0/1 FE80::3 10
 ! 5d – rota estática para o gateway recebido por DHCP
 ip route 0.0.0.0 0.0.0.0 <GW_ISP_ZG>
 ! 5a/5b/5e
 router ospf 100
+ router-id 1.1.1.1
+ passive-interface default
+ no passive-interface GigabitEthernet0/0
+ no passive-interface GigabitEthernet0/1
+ no passive-interface Tunnel0
+ no passive-interface Tunnel1
  network 10.0.0.1 0.0.0.0 area 0
  network 10.0.0.5 0.0.0.0 area 0
  network 172.20.7.97 0.0.0.0 area 0
@@ -288,6 +306,7 @@ end
 show ip ospf neighbor
 show ip route
 ```
+*(Se tiverem carregado rotas estáticas antigas da SRWE Part 11, só as removam **depois** de `show ip ospf neighbor` mostrar os 4 vizinhos em `FULL` — verificar com `show running-config | include route`.)*
 > 📗 A Gig0/2 (Internet) **não** entra no OSPF: os túneis usam-na como origem.
 > ⚠️ **IPv6 entre cidades:** o ENSA só pede OSPF (IPv4) e manda tirar as estáticas, também as IPv6. Sem mais nada, o IPv6 só funciona dentro de cada cidade. Se o professor quiser IPv6 entre cidades, o bloco opcional está no fim do ficheiro (secção 12). Não é pedido.
 
@@ -315,36 +334,29 @@ end
 > ⚠️ 6b pede "dynamic NAT", mas só há um IP público (o da Gig0/2), por isso é NAT dinâmico com `overload` (PAT).
 > 📗 6e: num PC da rede ISEP ACADEMY, abrir `http://<PUB_ZG>` e `https://<PUB_ZG>`.
 
-### Part 8 – 📗 NTP externo
+### Part 8 – 📗 NTP externo (por IP direto — mantém `no ip domain-lookup`!)
 ```
 configure terminal
-ip domain-lookup
-ip name-server 8.8.8.8
-ntp server <NTP_EXTERNO>
+ntp server 216.239.35.0
+ntp server 162.159.200.1
+ntp master 5
+ntp update-calendar
 end
+show ntp status
 show ntp associations
 ```
-> ⚠️ O enunciado diz "an external NTP server" sem dar qual. Usem o que o professor indicar. Sem indicação, `pt.pool.ntp.org`, que precisa do DNS acima.
-> 📘 O `ip domain-lookup` só é preciso porque o servidor NTP é um nome. O SRWE 3a manda desligá-lo. Se o NTP for um IP, não ponham estas duas linhas.
+> 📗 `216.239.35.0` (Google NTP) e `162.159.200.1` (Cloudflare NTP) são IPs públicos stratum 1 — não precisam de ligar `ip domain-lookup` (mantendo o requisito SRWE 3a). Se o professor indicar um IP NTP interno da ISEP, acrescentem-no com `ntp server <IP>`.
+> ⚠️ `ntp master 5` atua apenas como reserva (stratum alto): quando o NTP externo sincroniza (stratum 1/2), ganha sempre; se a firewall da ISEP bloquear NTP externo, o RT1-Zg continua a sincronizar todos os equipamentos da empresa.
 
 ---
 
 ## 4. MLS1-Zg e MLS2-Zg
 
-### Part 1 – SDM com IPv6 (📘 SRWE Part 2)
-```
-configure terminal
-sdm prefer dual-ipv4-and-ipv6 routing
-end
-reload
-```
-
 ### Part 2 – 📘 base SRWE, igual nas duas MLS (Parts 4, 5, 7c, 10a)
-Bloco comum (secção 2) com `hostname MLS1-Zg` / `MLS2-Zg` e `ntp server 172.20.7.97`. Depois:
+Bloco comum (secção 2A/2B) com `hostname MLS1-Zg` / `MLS2-Zg`. Verificar com `show sdm prefer` que suporta routing unicast (no C3750E o default já suporta). Depois:
 ```
 configure terminal
 ip routing
-ipv6 unicast-routing
 spanning-tree mode rapid-pvst
 vlan 5
  name APs
@@ -403,6 +415,11 @@ interface range GigabitEthernet1/0/6 - 24
  switchport nonegotiate
  shutdown
 exit
+interface Vlan1
+ no ip address
+ shutdown
+exit
+logging source-interface Vlan6
 end
 ```
 > ⚠️ A gama `Gi1/0/6 - 24` é a do 3750E-24. Se o modelo tiver mais portas (ex.: Te1/0/1-2), ponham-nas também em VLAN 99 com `shutdown`.
@@ -416,13 +433,11 @@ interface GigabitEthernet1/0/1
  description To RT1-Zg
  no switchport
  ip address 172.20.7.98 255.255.255.252
- ipv6 address FE80::2 link-local
+ ip ospf network point-to-point
  no shutdown
 interface Vlan5
  description APs
  ip address 172.20.7.66 255.255.255.224
- ipv6 address 2001:A:0:7::2/64
- ipv6 address FE80::2 link-local
  standby 5 ip 172.20.7.65
  standby 5 priority 110
  standby 5 preempt
@@ -430,8 +445,6 @@ interface Vlan5
 interface Vlan6
  description MANAGEMENT
  ip address 172.20.7.2 255.255.255.224
- ipv6 address 2001:A:0:5::2/64
- ipv6 address FE80::2 link-local
  standby 6 ip 172.20.7.1
  standby 6 priority 110
  standby 6 preempt
@@ -439,8 +452,6 @@ interface Vlan6
 interface Vlan10
  description SERVERS
  ip address 172.20.7.34 255.255.255.224
- ipv6 address 2001:A:0:6::2/64
- ipv6 address FE80::2 link-local
  standby 10 ip 172.20.7.33
  standby 10 priority 110
  standby 10 preempt
@@ -448,10 +459,6 @@ interface Vlan10
 interface Vlan20
  description ADMINISTRATION
  ip address 172.20.4.2 255.255.255.0
- ipv6 address 2001:A:0:2::2/64
- ipv6 address FE80::2 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 20 ip 172.20.4.1
  standby 20 priority 110
@@ -460,10 +467,6 @@ interface Vlan20
 interface Vlan30
  description STAFF
  ip address 172.20.5.2 255.255.255.0
- ipv6 address 2001:A:0:3::2/64
- ipv6 address FE80::2 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 30 ip 172.20.5.1
  standby 30 priority 110
@@ -472,30 +475,18 @@ interface Vlan30
 interface Vlan40
  description VOIP
  ip address 172.20.0.2 255.255.254.0
- ipv6 address 2001:A:0:0::2/64
- ipv6 address FE80::2 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 40 ip 172.20.0.1
  no shutdown
 interface Vlan50
  description WIRELESS
  ip address 172.20.2.2 255.255.254.0
- ipv6 address 2001:A:0:1::2/64
- ipv6 address FE80::2 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 50 ip 172.20.2.1
  no shutdown
 interface Vlan60
  description GUESTS
  ip address 172.20.6.2 255.255.255.0
- ipv6 address 2001:A:0:4::2/64
- ipv6 address FE80::2 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 60 ip 172.20.6.1
  no shutdown
@@ -512,56 +503,38 @@ interface GigabitEthernet1/0/1
  description To RT1-Zg
  no switchport
  ip address 172.20.7.102 255.255.255.252
- ipv6 address FE80::3 link-local
+ ip ospf network point-to-point
  no shutdown
 interface Vlan5
  description APs
  ip address 172.20.7.67 255.255.255.224
- ipv6 address 2001:A:0:7::3/64
- ipv6 address FE80::3 link-local
  standby 5 ip 172.20.7.65
  no shutdown
 interface Vlan6
  description MANAGEMENT
  ip address 172.20.7.3 255.255.255.224
- ipv6 address 2001:A:0:5::3/64
- ipv6 address FE80::3 link-local
  standby 6 ip 172.20.7.1
  no shutdown
 interface Vlan10
  description SERVERS
  ip address 172.20.7.35 255.255.255.224
- ipv6 address 2001:A:0:6::3/64
- ipv6 address FE80::3 link-local
  standby 10 ip 172.20.7.33
  no shutdown
 interface Vlan20
  description ADMINISTRATION
  ip address 172.20.4.3 255.255.255.0
- ipv6 address 2001:A:0:2::3/64
- ipv6 address FE80::3 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 20 ip 172.20.4.1
  no shutdown
 interface Vlan30
  description STAFF
  ip address 172.20.5.3 255.255.255.0
- ipv6 address 2001:A:0:3::3/64
- ipv6 address FE80::3 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 30 ip 172.20.5.1
  no shutdown
 interface Vlan40
  description VOIP
  ip address 172.20.0.3 255.255.254.0
- ipv6 address 2001:A:0:0::3/64
- ipv6 address FE80::3 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 40 ip 172.20.0.1
  standby 40 priority 110
@@ -570,10 +543,6 @@ interface Vlan40
 interface Vlan50
  description WIRELESS
  ip address 172.20.2.3 255.255.254.0
- ipv6 address 2001:A:0:1::3/64
- ipv6 address FE80::3 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 50 ip 172.20.2.1
  standby 50 priority 110
@@ -582,10 +551,6 @@ interface Vlan50
 interface Vlan60
  description GUESTS
  ip address 172.20.6.3 255.255.255.0
- ipv6 address 2001:A:0:4::3/64
- ipv6 address FE80::3 link-local
- ipv6 nd managed-config-flag
- ipv6 dhcp relay destination 2001:A:0:6::40
  ip helper-address 172.20.7.40
  standby 60 ip 172.20.6.1
  standby 60 priority 110
@@ -594,16 +559,17 @@ interface Vlan60
 end
 copy running-config startup-config
 ```
-> 📘 SRWE Part 8a: o DHCP-SRV serve ADMINISTRATION, STAFF, VOIP, WIRELESS-ZG e GUESTS-ZG. Por isso só essas SVIs têm `ip helper-address` / relay DHCPv6. VLAN 5, 6 e 10 usam IP fixo.
+> 📘 SRWE Part 8a: o DHCP-SRV serve ADMINISTRATION, STAFF, VOIP, WIRELESS-ZG e GUESTS-ZG (`ip helper-address 172.20.7.40`). VLAN 5, 6 e 10 usam IP fixo.
 > 📘 SRWE Part 9: HSRP só em IPv4; `priority 110` + `preempt` no membro ativo.
 
 ### Part 5 – 📗 OSPF (e 5c: tirar a rota por defeito do SRWE 11b)
 **MLS1-Zg**
 ```
 configure terminal
-no ip route 0.0.0.0 0.0.0.0 172.20.7.97
-no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1
 router ospf 100
+ router-id 4.4.4.4
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/1
  network 172.20.7.98 0.0.0.0 area 0
  network 172.20.7.66 0.0.0.0 area 0
  network 172.20.7.2 0.0.0.0 area 0
@@ -614,13 +580,17 @@ router ospf 100
  network 172.20.2.2 0.0.0.0 area 0
  network 172.20.6.2 0.0.0.0 area 0
 end
+show ip ospf neighbor
 ```
+*(Se existirem rotas estáticas antigas da SRWE 11b, remover após OSPF FULL: `no ip route 0.0.0.0 0.0.0.0 172.20.7.97` e `no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1`.)*
+
 **MLS2-Zg**
 ```
 configure terminal
-no ip route 0.0.0.0 0.0.0.0 172.20.7.101
-no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1
 router ospf 100
+ router-id 5.5.5.5
+ passive-interface default
+ no passive-interface GigabitEthernet1/0/1
  network 172.20.7.102 0.0.0.0 area 0
  network 172.20.7.67 0.0.0.0 area 0
  network 172.20.7.3 0.0.0.0 area 0
@@ -631,15 +601,17 @@ router ospf 100
  network 172.20.2.3 0.0.0.0 area 0
  network 172.20.6.3 0.0.0.0 area 0
 end
+show ip ospf neighbor
 ```
+*(Se existirem rotas estáticas antigas da SRWE 11b, remover após OSPF FULL: `no ip route 0.0.0.0 0.0.0.0 172.20.7.101` e `no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1`.)*
 > 📗 5b "use the interface address": `network <IP real da interface> 0.0.0.0`. É o IP .2/.3 de cada SVI, não o IP virtual do HSRP.
+> ⚠️ **`passive-interface default`** é obrigatório nas MLS: sem ele, MLS1 e MLS2 formam adjacências OSPF em todas as SVIs e a ACL `VOIP-IN` bloqueia os hellos OSPF na VLAN 40.
 
 ### Part 10a/b – 📗 GUESTS só Internet · VoIP sem Internet (nas duas MLS)
 ```
 configure terminal
 ip access-list extended GUEST-IN
  permit udp any any eq bootps
- permit udp any any eq domain
  deny ip any 172.20.0.0 0.0.15.255
  deny ip any 10.0.0.0 0.0.0.15
  permit ip any any
@@ -647,9 +619,10 @@ exit
 ip access-list extended VOIP-IN
  permit udp any any eq bootps
  permit udp any host 224.0.0.2 eq 1985
+ permit udp any host 224.0.0.102 eq 1985
  permit ip any 172.20.0.0 0.0.15.255
  permit ip any 10.0.0.0 0.0.0.15
- deny ip any any
+ deny ip any any log
 exit
 interface Vlan60
  ip access-group GUEST-IN in
@@ -657,44 +630,47 @@ interface Vlan40
  ip access-group VOIP-IN in
 end
 ```
-> ⚠️ A linha `224.0.0.2 eq 1985` deixa passar os hellos do HSRP que a outra MLS envia na VLAN 40. Sem ela as duas MLS ficavam *active* ao mesmo tempo.
+> ⚠️ As linhas `224.0.0.2` (HSRPv1) e `224.0.0.102` (HSRPv2) UDP 1985 deixam passar os hellos do HSRP da outra MLS na VLAN 40. Sem elas as duas MLS ficam *Active* ao mesmo tempo.
+> 📗 Na `GUEST-IN`, o DNS (`8.8.8.8`) já passa no `permit ip any any` final; assim nenhum pacote dos Guests toca nas redes internas `172.20.0.0/20` ou `10.0.0.0/28` (exceto DHCP `bootps`).
 
 ---
 
 ## 5. SW1-Zg e SW2-Zg
 
-### Part 1 – SDM com IPv6 (📘 SRWE Part 2)
-```
-configure terminal
-sdm prefer dual-ipv4-and-ipv6 default
-end
-reload
-```
-
-### Part 2 – 📘 base SRWE (Parts 5, 6c, 7c, 10)
-Bloco comum (secção 2) com `hostname SW1-Zg` / `SW2-Zg` e `ntp server 172.20.7.97`. As **VLANs** são as mesmas das MLS (bloco `vlan 5` … `name BLACKHOLE`), mais `spanning-tree mode rapid-pvst`.
+### Part 2 – 📘 base SRWE (VLANs, Trunks, Access Ports, Rapid-PVST+, Gestão)
+Bloco comum (secção 2A/2B) com `hostname SW1-Zg` / `SW2-Zg`. Criar primeiro as **VLANs** (`vlan 5` … `vlan 99`, igual às MLS) + `spanning-tree mode rapid-pvst`.
 
 **SW1-Zg** (Fa0/1-5 SERVERS · Fa0/6-13 ADMINISTRATION + voz · Fa0/14-20 STAFF + voz)
 ```
 configure terminal
-ip dhcp snooping
-ip dhcp snooping vlan 10,20,30,40,50,60
-no ip dhcp snooping information option
-arp access-list STATIC-HOSTS
- permit ip host 172.20.7.40 mac host <MAC_DHCP_SRV>
- permit ip host 172.20.7.50 mac host <MAC_SRV1_VM>
- permit ip host 172.20.7.51 mac host <MAC_SRV1_PC>
+spanning-tree mode rapid-pvst
+vlan 5
+ name APs
+vlan 6
+ name MANAGEMENT
+vlan 7
+ name NATIVE
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMINISTRATION
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUESTS
+vlan 99
+ name BLACKHOLE
 exit
-ip arp inspection vlan 10,20,30
-ip arp inspection filter STATIC-HOSTS vlan 10
 interface range GigabitEthernet0/1 - 2
  description Trunk to MLS1-Zg / MLS2-Zg
  switchport mode trunk
  switchport nonegotiate
  switchport trunk native vlan 7
  switchport trunk allowed vlan except 99
- ip dhcp snooping trust
- ip arp inspection trust
  no shutdown
 exit
 interface range FastEthernet0/1 - 5
@@ -702,19 +678,9 @@ interface range FastEthernet0/1 - 5
  switchport mode access
  switchport access vlan 10
  switchport nonegotiate
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
-exit
-interface FastEthernet0/1
- no ip dhcp snooping limit rate
- ip dhcp snooping trust
 exit
 interface range FastEthernet0/6 - 13
  description ADMINISTRATION + VOIP (Fa0/10 PCA + 1001)
@@ -722,12 +688,6 @@ interface range FastEthernet0/6 - 13
  switchport access vlan 20
  switchport voice vlan 40
  switchport nonegotiate
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
@@ -738,12 +698,6 @@ interface range FastEthernet0/14 - 20
  switchport access vlan 30
  switchport voice vlan 40
  switchport nonegotiate
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
@@ -755,36 +709,51 @@ interface range FastEthernet0/21 - 24
  switchport nonegotiate
  shutdown
 exit
+interface Vlan1
+ no ip address
+ shutdown
 interface Vlan6
  description MANAGEMENT
  ip address 172.20.7.11 255.255.255.224
- ipv6 address 2001:A:0:5::11/64
- ipv6 address FE80::11 link-local
  no shutdown
 exit
 ip default-gateway 172.20.7.1
+logging source-interface Vlan6
 end
 copy running-config startup-config
 ```
-> 📘 10c: só são *trusted* as portas que precisam: os uplinks para as MLS e a porta do DHCP-SRV (Fa0/1). As outras ficam com `limit rate 5`.
-> 📘 10d: DAI nas VLANs 10, 20, 30. O DHCP-SRV e o Server 1 têm IP fixo e não aparecem na tabela do DHCP snooping. Sem a ARP ACL `STATIC-HOSTS`, o DAI cortava-os. **Preencham os MACs antes de ligar o DAI.**
-> ⚠️ `no ip dhcp snooping information option`: sem isto o switch acrescenta a option 82 e o relay das MLS deita fora os pedidos.
 
-**SW2-Zg** (Fa0/1-10 ADMINISTRATION + voz · Fa0/11-20 STAFF + voz · Fa0/21-22 APs · Fa0/23 WLC)
+**SW2-Zg** (Fa0/1-10 ADMINISTRATION + voz · Fa0/11-20 STAFF + voz · Fa0/21-22 APs · Fa0/23 vWLC)
 ```
 configure terminal
-ip dhcp snooping
-ip dhcp snooping vlan 10,20,30,40,50,60
-no ip dhcp snooping information option
-ip arp inspection vlan 10,20,30
+spanning-tree mode rapid-pvst
+vlan 5
+ name APs
+vlan 6
+ name MANAGEMENT
+vlan 7
+ name NATIVE
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMINISTRATION
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUESTS
+vlan 99
+ name BLACKHOLE
+exit
 interface range GigabitEthernet0/1 - 2
  description Trunk to MLS1-Zg / MLS2-Zg
  switchport mode trunk
  switchport nonegotiate
  switchport trunk native vlan 7
  switchport trunk allowed vlan except 99
- ip dhcp snooping trust
- ip arp inspection trust
  no shutdown
 exit
 interface range FastEthernet0/1 - 10
@@ -793,12 +762,6 @@ interface range FastEthernet0/1 - 10
  switchport access vlan 20
  switchport voice vlan 40
  switchport nonegotiate
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
@@ -809,12 +772,6 @@ interface range FastEthernet0/11 - 20
  switchport access vlan 30
  switchport voice vlan 40
  switchport nonegotiate
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- ip dhcp snooping limit rate 5
  spanning-tree portfast
  spanning-tree bpduguard enable
  no shutdown
@@ -825,16 +782,16 @@ interface range FastEthernet0/21 - 22
  switchport nonegotiate
  switchport trunk native vlan 5
  switchport trunk allowed vlan 5,50,60
- ip dhcp snooping limit rate 5
+ spanning-tree portfast trunk
  no shutdown
 exit
 interface FastEthernet0/23
- description WLC1-Zg Port 1
+ description vWLC1-Zg Port 1 (VM OVA)
  switchport mode trunk
  switchport nonegotiate
  switchport trunk native vlan 6
  switchport trunk allowed vlan 5,6,50,60
- ip dhcp snooping limit rate 5
+ spanning-tree portfast trunk
  no shutdown
 exit
 interface FastEthernet0/24
@@ -844,39 +801,37 @@ interface FastEthernet0/24
  switchport nonegotiate
  shutdown
 exit
+interface Vlan1
+ no ip address
+ shutdown
 interface Vlan6
  description MANAGEMENT
  ip address 172.20.7.12 255.255.255.224
- ipv6 address 2001:A:0:5::12/64
- ipv6 address FE80::12 link-local
  no shutdown
 exit
 ip default-gateway 172.20.7.1
+logging source-interface Vlan6
 end
 copy running-config startup-config
 ```
-> 📘 5b: as portas dos APs são trunk 5, 50, 60 com native 5, e a do WLC é trunk 5, 6, 50, 60 com native 6. São as exceções à native 7 (5c).
-> 📘 10e/10f: `portfast` + `bpduguard` só nas portas de acesso; nos trunks não.
+> 📘 5b: as portas dos APs são trunk 5, 50, 60 com native 5, e a do vWLC é trunk 5, 6, 50, 60 com native 6. São as exceções à native 7 (5c).
+> ⚠️ **Sem DHCP Snooping / DAI / Port-Security aqui** para evitar bloqueios em `DHCP-SRV`, `Server 1`, telefones e APs durante o ENSA (igual às configs aprovadas). Se quiserem aplicar no fim depois de tudo validado, ver secção 12.
 
 ---
 
 ## 6. DHCP-SRV (router que faz de servidor)
 
-### Part 2 – 📘 base SRWE (Part 8a: DHCPv4 e DHCPv6 de Zagreb)
-Bloco comum (secção 2) com `hostname DHCP-SRV` e `ntp server 172.20.7.97`. Depois:
+### Part 2 – 📘 base SRWE (DHCPv4 de Zagreb)
+Bloco comum (secção 2A/2B) com `hostname DHCP-SRV`. Confirmar fisicamente se o cabo para `SW1-Zg Fa0/1` está em `GigabitEthernet0/0` (ou trocar para `GigabitEthernet0/1` abaixo). Depois:
 ```
 configure terminal
-ipv6 unicast-routing
 interface GigabitEthernet0/0
  description SERVERS - DHCP / CUCME / HTTP
  ip address 172.20.7.40 255.255.255.224
- ipv6 address 2001:A:0:6::40/64
- ipv6 address FE80::4 link-local
- ipv6 dhcp server automatic
  no shutdown
 exit
+logging source-interface GigabitEthernet0/0
 ip route 0.0.0.0 0.0.0.0 172.20.7.33
-ipv6 route ::/0 GigabitEthernet0/0 FE80::2
 ip dhcp excluded-address 172.20.4.1 172.20.4.10
 ip dhcp excluded-address 172.20.5.1 172.20.5.10
 ip dhcp excluded-address 172.20.0.1 172.20.0.10
@@ -907,27 +862,6 @@ ip dhcp pool GUESTS-ZG
  default-router 172.20.6.1
  dns-server 8.8.8.8
  domain-name isepacademy.ccna.itn.com
-exit
-ipv6 dhcp pool ADMINISTRATION-V6
- address prefix 2001:A:0:2::/64
- link-address 2001:A:0:2::/64
- dns-server 2001:4860:4860::8888
-ipv6 dhcp pool STAFF-V6
- address prefix 2001:A:0:3::/64
- link-address 2001:A:0:3::/64
- dns-server 2001:4860:4860::8888
-ipv6 dhcp pool VOICE-V6
- address prefix 2001:A:0:0::/64
- link-address 2001:A:0:0::/64
- dns-server 2001:4860:4860::8888
-ipv6 dhcp pool WIRELESS-ZG-V6
- address prefix 2001:A:0:1::/64
- link-address 2001:A:0:1::/64
- dns-server 2001:4860:4860::8888
-ipv6 dhcp pool GUESTS-ZG-V6
- address prefix 2001:A:0:4::/64
- link-address 2001:A:0:4::/64
- dns-server 2001:4860:4860::8888
 end
 copy running-config startup-config
 ```
@@ -945,6 +879,7 @@ end
 > ⚠️ **6d vs 10d:** o SSH reencaminhado pelo port forwarding chega com o IP do PC da ISEP ACADEMY. A ACL de SSH (10d) recusa-o. Testem o SSH externo **antes** da Part 10, ou acrescentem só no DHCP-SRV `ip access-list standard SSH-ADMIN-STAFF` → `permit 172.16.201.0 0.0.0.255` (rede da ISEP vista no lab).
 
 ### Part 7 – 📗 CUCME de Zagreb (Annex 2)
+*(Só correr `copy http://...` **depois** da Part 3 e Part 6 NAT estarem ativas no RT1-Zg!)*
 ```
 copy http://172.16.208.100/Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin flash:
 configure terminal
@@ -955,7 +890,7 @@ ip dhcp pool VOICE
 exit
 voice service voip
  ip address trusted list
-  ipv4 10.0.0.0 255.0.0.0
+  ipv4 10.0.0.0 255.255.255.240
   ipv4 172.20.0.0 255.255.240.0
 exit
 telephony-service
@@ -984,27 +919,39 @@ dial-peer voice 2000 voip
  description OUTGOING CALLS PULA
  destination-pattern 2...
  session target ipv4:172.20.11.65
+ codec g711ulaw
+ no vad
 exit
 dial-peer voice 3000 voip
  description OUTGOING CALLS SPLIT
  destination-pattern 3...
  session target ipv4:172.20.13.65
+ codec g711ulaw
+ no vad
 end
+copy running-config startup-config
 ```
 > ⚠️ **Annex 2 vs lab:**
 > - O template escreve `session-target`. No IOS do lab o comando é **`session target`** (com espaço).
-> - No 2911 do lab o `max-ephones 64` dá erro: o máximo aceite foi **58** (`max-ephones ?`).
-> - O telefone 1002 do lab é um **7942**, não um 7912. Os MACs são os lidos no lab com `show ephone`.
-> - A `ip address trusted list` foi precisa no lab para aceitar chamadas vindas dos outros CUCME.
+> - `codec g711ulaw` + `no vad` nos dial-peers evitam falhas de áudio/transcoding (default é g729r8).
+> - No 2911 o `max-ephones 64` dá erro: o máximo aceite é **58** (confirmar com `max-ephones ?`).
+> - O telefone 1002 do lab é um **7942**, não um 7912. Confirmem os MACs com `show ephone` se trocarem de telefones.
+> - A `ip address trusted list` é precisa em IOS 15.1(2)T+ para aceitar chamadas vindas dos outros CUCME (se o comando não existir num 2851 antigo, ignorar).
 > ⚠️ "Option 150 = voice-gateway-address" no Annex: em Zagreb o CUCME é o DHCP-SRV (ENSA 7a), por isso a option 150 e o `ip source-address` são 172.20.7.40, e não o gateway da VLAN 40.
 > ⚠️ `lease 7` e DNS 8.8.8.8: o Annex 2 deixa estes valores em aberto (`lease x`, `xxx.xxx.xxx.xxx`).
 
 ---
 
-## 7. WLC1-Zg (📘 SRWE Part 12)
+## 7. WLC1-Zg – VM OVA / vWLC (📘 SRWE Part 12)
+
+### Preparação da VM OVA (VirtualBox / VMware)
+- **NIC 1 (Service Port):** pode ficar desconectada / Host-Only (não usada).
+- **NIC 2 (Port 1 – Management):** colocar em **Bridged Adapter** ligada à placa Ethernet física do PC que vai à **`SW2-Zg Fa0/23`**, com **Promiscuous Mode = Allow All**.
+- Como a `SW2-Zg Fa0/23` tem **native VLAN 6** e no wizard do vWLC fica **VLAN Identifier = 0 (untagged)**, a gestão do vWLC (`172.20.7.10`) entra diretamente na VLAN 6 sem depender do Windows suportar tags 802.1Q.
 
 ### 12a/12b – limpar e wizard
-Consola, reiniciar e carregar **ESC** → opção **5 (Clear Configuration)**. Wizard:
+- Se a OVA já vier limpa, entra direto no wizard. Se tiver configuração anterior, fazer login na consola da VM e correr: `clear config` → `reset system` (responder **no** a *save?*).
+- Wizard:
 
 | Pergunta | Valor |
 |---|---|
@@ -1027,7 +974,9 @@ Consola, reiniciar e carregar **ESC** → opção **5 (Clear Configuration)**. W
 
 > 📘 A password do WLC é **Cisco12345**, como no SRWE 12b (não é `classclass`).
 
-12c: GUI em `http://172.20.7.10` a partir do PCA ou PCB.
+12c: GUI em `http://172.20.7.10` (ou `https://172.20.7.10`) a partir do PCA ou PCB.
+> ⚠️ No vWLC, HTTP pode vir desligado por defeito: se `http://172.20.7.10` não abrir, correr na CLI do vWLC `config network webmode enable` e `save config`.
+> ⚠️ Se os APs 1702 não associarem ao vWLC, confirmar na GUI: (1) **Management → Software Activation → Licenses** (aceitar licença evaluation/RTU se necessário) e (2) **hora/NTP acertada** (para validação do certificado DTLS). Os APs de Pula e Split só se associam depois dos túneis + OSPF estarem UP!
 
 ### 12i – interfaces wireless-Zg e guests-Zg
 ```
@@ -1116,7 +1065,7 @@ config ap flexconnect vlan wlan 6 60 AP1-St
 save config
 ```
 
-### 📗 ENSA Parts 8, 9 e 10c/d no WLC
+### 📗 ENSA Parts 8, 9 e 10c/d no vWLC
 ```
 config time ntp server 1 172.20.7.97
 config snmp version v2c enable
@@ -1126,12 +1075,13 @@ config snmp community create cisco
 config snmp community accessmode ro cisco
 config snmp community ipaddr 172.20.7.50 255.255.255.255 cisco
 config snmp community mode enable cisco
-config syslog 172.20.7.50
+config logging syslog host 172.20.7.50
 config logging syslog level informational
 save config
 ```
 > 📗 10c: no WLC, a restrição de SNMP faz-se na própria community (`ipaddr` = só o Server 1).
 > 📗 10d: o acesso de gestão do WLC é pela GUI (SRWE 12c). Se o professor pedir a restrição de SSH também no WLC, faz-se com uma CPU ACL (*Security → Access Control Lists → CPU ACL*).
+> ⚠️ Também podem confirmar/configurar NTP, SNMP e Syslog pela GUI (*Controller → NTP*, *Management → SNMP → Communities*, *Management → Logs → Config*).
 
 ---
 
@@ -1161,7 +1111,16 @@ O PC tem de estar em ADMINISTRATION ou STAFF (ACL 10d).
 ```bash
 sudo apt update && sudo apt install -y ansible python3-paramiko
 ansible-galaxy collection install cisco.ios
-mkdir -p ~/ensa-backup && cd ~/ensa-backup
+mkdir -p ~/ensa-backup ~/.ssh && cd ~/ensa-backup
+```
+Criar `~/.ssh/config` (obrigatório para o OpenSSH do Ubuntu/WSL falar com IOS Cisco mais antigos):
+```sshconfig
+Host *
+  KexAlgorithms +diffie-hellman-group14-sha1,diffie-hellman-group1-sha1
+  HostKeyAlgorithms +ssh-rsa
+  PubkeyAcceptedAlgorithms +ssh-rsa
+  Ciphers +aes128-cbc,3des-cbc,aes192-cbc,aes256-cbc
+  StrictHostKeyChecking no
 ```
 `inventory.ini`
 ```ini
@@ -1179,6 +1138,7 @@ SW1-St ansible_host=172.20.13.234
 
 [cisco:vars]
 ansible_connection=ansible.netcommon.network_cli
+ansible_network_cli_ssh_type=paramiko
 ansible_network_os=cisco.ios.ios
 ansible_user=cisco
 ansible_password=classclass
@@ -1223,14 +1183,8 @@ ansible-playbook -i inventory.ini backup.yml
 
 ---
 
-## 12. (Opcional, **não pedido** pelo ENSA) IPv6 entre cidades
-Só se o professor pedir conectividade IPv6 entre cidades depois de a ENSA 5c tirar as estáticas. Em RT1-Zg, MLS1, MLS2 (e o mesmo nos routers de Pula e Split):
-```
-configure terminal
-ipv6 router ospf 100
- router-id <1.1.1.1 / 4.4.4.4 / 5.5.5.5>
-exit
-interface <cada interface com IPv6>
- ipv6 ospf 100 area 0
-end
-```
+## 12. (Opcional – **não pedido pelo ENSA**) Extras do SRWE
+Só aplicar **se o professor pedir explicitamente** e depois de todos os testes do ENSA (Parts 3–11) estarem 100% a funcionar:
+- **`exec-timeout 0 30`** nas linhas `vty` (SRWE 3h).
+- **IPv6 / OSPFv3:** ativar `sdm prefer dual-ipv4-and-ipv6` + `reload`, `ipv6 unicast-routing`, endereços `2001:A:0:X::/64` da tabela da secção 1, e `ipv6 router ospf 100`.
+- **Segurança L2 (SRWE Part 10):** `port-security maximum 5` nas portas de acesso VLAN 10/20/30; `ip dhcp snooping` (`trust` nos trunks `Gi0/1-2`, `SW1-Zg Fa0/1` e `SW2-Zg Fa0/23`, `no ip dhcp snooping information option`); e `ip arp inspection` com `arp access-list STATIC-HOSTS` para `172.20.7.40`, `.50` e `.51`.

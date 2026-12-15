@@ -895,7 +895,9 @@ ip dhcp snooping vlan 10,20,30,40,50,60
 no ip dhcp snooping information option
 interface range GigabitEthernet0/1 - 2
  ip dhcp snooping trust
-interface range FastEthernet0/1 - 24
+interface FastEthernet0/23
+ ip dhcp snooping trust
+interface range FastEthernet0/1 - 22 , FastEthernet0/24
  ip dhcp snooping limit rate 5
 exit
 ip dhcp snooping
@@ -941,7 +943,7 @@ show ip dhcp snooping
 show ip arp inspection vlan 10,20,30
 ```
 > 📘 10b: portas de acesso das VLANs 10, 20 e 30 = Fa0/1-20 nos dois switches.
-> 📘 10c: só são *trusted* os uplinks para as MLS e a porta do DHCP-SRV (SW1-Zg Fa0/1). Todas as outras ficam com `limit rate 5`. As MLS não têm portas de acesso em uso, por isso não levam estes comandos.
+> 📘 10c: só são *trusted* os uplinks para as MLS, a porta do DHCP-SRV (SW1-Zg Fa0/1) e a porta do vWLC (SW2-Zg Fa0/23). Todas as outras ficam com `limit rate 5`. As MLS não têm portas de acesso em uso, por isso não levam estes comandos.
 > ⚠️ 10d: o DHCP-SRV e o Server 1 têm IP fixo e não aparecem na tabela do DHCP snooping. Sem a `STATIC-HOSTS`, o DAI cortava-os.
 > ⚠️ Se o switch reiniciar, a tabela do DHCP snooping perde-se: repetir o passo 2 nos PCs.
 > ⚠️ Se uma porta ficar em `err-disabled` (`show interfaces status err-disabled`), corrigir a causa e fazer `shutdown` + `no shutdown` nessa porta.
